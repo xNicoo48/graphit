@@ -77,7 +77,7 @@ pub fn spawn_tab(
     )));
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let (ev_tx, ev_rx) = std::sync::mpsc::channel();
-    let sftp = SftpHandle;
+    let sftp = SftpHandle::new(rt.clone(), repaint.clone());
     let task = TabTask {
         hops: hops.clone(),
         ctx,
@@ -232,7 +232,7 @@ impl TabTask {
         }
         self.emit(TabEvent::Info(conn.info.clone()));
         self.emit(TabEvent::Status(TabStatus::Connected));
-        self.sftp.attach(&conn.handle);
+        self.sftp.attach(&conn.handle).await;
 
         let (mut read, write) = channel.split();
         let (reply_tx, mut reply_rx) = mpsc::unbounded_channel::<Vec<u8>>();
