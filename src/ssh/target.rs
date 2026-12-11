@@ -332,9 +332,18 @@ mod tests {
     #[test]
     fn resolve_address_plain_and_alias() {
         let cfg = parse_ssh_config("Host lab\n HostName 10.1.1.1\n User ops\n", Path::new("/h"));
-        assert_eq!(labels(&resolve_address("x@h:2", &[], &cfg, "me").unwrap()), ["x@h:2"]);
-        assert_eq!(labels(&resolve_address("lab", &[], &cfg, "me").unwrap()), ["ops@10.1.1.1:22"]);
-        assert_eq!(labels(&resolve_address("[::1]", &[], &[], "me").unwrap()), ["me@[::1]:22"]);
+        assert_eq!(
+            labels(&resolve_address("x@h:2", &[], &cfg, "me").unwrap()),
+            ["x@h:2"]
+        );
+        assert_eq!(
+            labels(&resolve_address("lab", &[], &cfg, "me").unwrap()),
+            ["ops@10.1.1.1:22"]
+        );
+        assert_eq!(
+            labels(&resolve_address("[::1]", &[], &[], "me").unwrap()),
+            ["me@[::1]:22"]
+        );
     }
 
     #[test]
