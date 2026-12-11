@@ -24,4 +24,4 @@ jobs:
       - run: cargo test
       - name: Keine C-SSH/OpenSSL-Abhängigkeiten
         if: runner.os == 'Linux'
-        run: "! cargo tree | grep -E 'openssl|libssh'"
+        run: "! cargo tree | grep -E 'openssl|libssh|aws-lc'"
