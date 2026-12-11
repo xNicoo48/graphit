@@ -111,6 +111,34 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
     if presp.clicked() {
         app.palette_open = true;
     }
+    // Files panel toggle at the right end.
+    let tog = Rect::from_min_size(Pos2::new(bar.max.x - 34.0, y + 3.0), Vec2::splat(24.0));
+    let tresp = ui.interact(tog, egui::Id::unique("files_toggle"), Sense::click());
+    tresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Dateien ein/aus"));
+    let tresp = tresp.on_hover_text("Dateien ein/aus");
+    if tresp.hovered() {
+        ui.painter().rect_filled(tog, 6.0, GRAPHIT.field);
+    }
+    let col = if app.settings.files_visible {
+        GRAPHIT.accent
+    } else {
+        GRAPHIT.mute
+    };
+    let body = Rect::from_center_size(tog.center() + Vec2::new(0.0, 1.0), Vec2::new(14.0, 10.0));
+    ui.painter().rect_stroke(
+        body,
+        2.0,
+        egui::Stroke::new(1.4, col),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().rect_filled(
+        Rect::from_min_size(body.min - Vec2::new(0.0, 2.5), Vec2::new(6.0, 3.0)),
+        1.0,
+        col,
+    );
+    if tresp.clicked() {
+        app.settings.files_visible = !app.settings.files_visible;
+    }
     if let (Some(from), Some(pos)) = (dragging, ui.ctx().pointer_interact_pos()) {
         if let Some(to) = rects
             .iter()

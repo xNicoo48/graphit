@@ -1,8 +1,12 @@
 //! The main window.
+mod dialogs;
+mod files;
+mod palette;
 mod sidebar;
 mod statusbar;
 mod tabbar;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -56,7 +60,9 @@ pub struct GraphitApp {
     rt: tokio::runtime::Runtime,
     prompts_tx: PromptTx,
     prompts_rx: PromptRx,
-    pub(crate) pending_prompts: Vec<PromptRequest>,
+    pub(crate) dialogs: dialogs::Dialogs,
+    pub(crate) files: HashMap<u64, files::FilesState>,
+    pub(crate) palette: palette::PaletteState,
     secrets: Arc<dyn SecretStore>,
     ctx: Arc<OnceLock<egui::Context>>,
     themed: bool,
@@ -64,6 +70,8 @@ pub struct GraphitApp {
     pub(crate) notice: Option<String>,
     pub(crate) palette_open: bool,
     focus_term: bool,
+    /// No widget other than the terminal had keyboard focus when the frame began.
+    kb_free_at_start: bool,
 }
 
 impl GraphitApp {
@@ -88,7 +96,9 @@ impl GraphitApp {
             rt,
             prompts_tx,
             prompts_rx,
-            pending_prompts: Vec::new(),
+            dialogs: dialogs::Dialogs::default(),
+            files: HashMap::new(),
+            palette: palette::PaletteState::default(),
             secrets,
             ctx: Arc::new(OnceLock::new()),
             themed: false,
@@ -96,7 +106,13 @@ impl GraphitApp {
             notice: outcome.notice,
             palette_open: false,
             focus_term: false,
+            kb_free_at_start: true,
         }
+    }
+
+    /// Queue a prompt as if a connection had asked (also used by tests).
+    pub fn push_prompt(&mut self, p: PromptRequest) {
+        self.dialogs.push(p);
     }
 
     /// Status of tab `i` (for tests and the status bar).
@@ -306,9 +322,23 @@ impl GraphitApp {
             t.poll();
         }
         while let Ok(p) = self.prompts_rx.try_recv() {
-            self.pending_prompts.push(p);
+            self.dialogs.push(p);
         }
+        for t in &self.tabs {
+            let st = self.files.entry(t.id).or_default();
+            for ev in t.sftp.drain() {
+                st.apply(ev, &t.sftp);
+            }
+        }
+        let open: Vec<u64> = self.tabs.iter().map(|t| t.id).collect();
+        self.files.retain(|id, _| open.contains(id));
         self.shortcuts(&ctx);
+        // A text field that gives up focus on Enter does so mid-frame; without this
+        // the terminal, drawn later, would see the same Enter.
+        let term_id = self.tabs.get(self.active).map(|t| term_id(t.id));
+        self.kb_free_at_start = ctx
+            .memory(|m| m.focused())
+            .is_none_or(|f| Some(f) == term_id);
 
         let chrome = Frame::new().fill(GRAPHIT.chrome);
         egui::Panel::top("tabbar")
@@ -337,12 +367,28 @@ impl GraphitApp {
             .show(ui, |ui| {
                 sidebar::show(self, ui);
             });
+        if self.settings.files_visible {
+            egui::Panel::right("files")
+                .resizable(true)
+                .default_size(self.settings.files_width)
+                .size_range(200.0..=520.0)
+                .frame(
+                    Frame::new()
+                        .fill(GRAPHIT.side)
+                        .inner_margin(Margin::symmetric(10, 12)),
+                )
+                .show(ui, |ui| {
+                    files::show(self, ui);
+                });
+        }
         egui::CentralPanel::default()
             .frame(Frame::new().fill(GRAPHIT.term))
             .show(ui, |ui| {
                 self.terminal_area(ui);
             });
         sidebar::dialogs(self, &ctx);
+        palette::show(self, &ctx);
+        self.dialogs.show(&ctx);
         self.notice_toast(&ctx);
     }
 
@@ -363,11 +409,14 @@ impl GraphitApp {
             });
             return;
         };
-        let id = egui::Id::unique(("term", tab.id));
+        let id = term_id(tab.id);
         // The terminal is the default keyboard target whenever no other widget has focus.
-        let nothing_focused = !ui.ctx().egui_wants_keyboard_input();
-        let modal_open =
-            self.side.editor.is_some() || self.side.confirm_delete.is_some() || self.palette_open;
+        let free_now = ui.ctx().memory(|m| m.focused()).is_none_or(|f| f == id);
+        let nothing_focused = self.kb_free_at_start && free_now;
+        let modal_open = self.side.editor.is_some()
+            || self.side.confirm_delete.is_some()
+            || self.palette_open
+            || self.dialogs.is_open();
         let focused = std::mem::take(&mut self.focus_term) || (nothing_focused && !modal_open);
         let resp = TermView {
             term: &tab.term,
@@ -394,27 +443,24 @@ impl GraphitApp {
                 _ => String::new(),
             };
             let blocked = reason.contains("Host-Key") && reason.contains("geändert");
-            ui.painter().rect_filled(
-                bar,
-                0.0,
-                if blocked {
-                    theme::DANGER.gamma_multiply(0.25)
-                } else {
-                    GRAPHIT.chrome
-                },
-            );
-            let text = if blocked {
-                format!("{reason}  –  prüfen und ggf. mit ssh-keygen -R entfernen")
+            if blocked {
+                let hint = tab
+                    .hops
+                    .iter()
+                    .find(|h| reason.contains(&h.label))
+                    .map(|h| keygen_hint(&h.host, h.port));
+                let known_hosts = self.paths.known_hosts.display().to_string();
+                host_key_changed(ui, rect, &reason, &known_hosts, hint.as_deref());
             } else {
-                format!("Getrennt – Neu verbinden (R)   ·   {reason}")
-            };
-            ui.painter().text(
-                bar.left_center() + egui::vec2(14.0, 0.0),
-                egui::Align2::LEFT_CENTER,
-                text,
-                egui::FontId::proportional(13.0),
-                if blocked { theme::DANGER } else { GRAPHIT.ink },
-            );
+                ui.painter().rect_filled(bar, 0.0, GRAPHIT.chrome);
+                ui.painter().text(
+                    bar.left_center() + egui::vec2(14.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                    format!("Getrennt – Neu verbinden (R)   ·   {reason}"),
+                    egui::FontId::proportional(13.0),
+                    GRAPHIT.ink,
+                );
+            }
         } else if !resp.input.is_empty() {
             tab.send(TabCmd::Input(resp.input));
         }
@@ -450,7 +496,88 @@ impl eframe::App for GraphitApp {
     }
 }
 
+/// Red, framed warning over the terminal. Deliberately has no button that
+/// would connect anyway: the user has to fix known_hosts themselves.
+fn host_key_changed(
+    ui: &mut egui::Ui,
+    area: egui::Rect,
+    reason: &str,
+    known_hosts: &str,
+    hint: Option<&str>,
+) {
+    let w = (area.width() - 48.0).clamp(240.0, 560.0);
+    let rect = egui::Rect::from_center_size(area.center(), egui::vec2(w, 190.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        Frame::new()
+            .fill(GRAPHIT.bg)
+            .stroke(egui::Stroke::new(1.5, theme::DANGER))
+            .corner_radius(CornerRadius::same(12))
+            .inner_margin(Margin::same(18))
+            .show(ui, |ui| {
+                ui.set_width(w - 36.0);
+                ui.label(
+                    egui::RichText::new("Achtung: Host-Key hat sich geändert")
+                        .size(16.0)
+                        .family(egui::FontFamily::Name(theme::UI_FONT_BOLD.into()))
+                        .color(theme::DANGER),
+                );
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new(reason).color(GRAPHIT.ink));
+                ui.label(
+                    egui::RichText::new(
+                        "Das kann ein Angriff sein (Man-in-the-Middle) oder ein neu \
+                         installierter Server. Prüfe den Schlüssel, bevor du den alten Eintrag entfernst.",
+                    )
+                    .color(GRAPHIT.mute),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(known_hosts)
+                        .family(egui::FontFamily::Name(theme::MONO_FONT.into()))
+                        .color(GRAPHIT.mute),
+                );
+                if let Some(h) = hint {
+                    ui.label(
+                        egui::RichText::new(h)
+                            .family(egui::FontFamily::Name(theme::MONO_FONT.into()))
+                            .color(GRAPHIT.ink),
+                    );
+                }
+                ui.label(egui::RichText::new("Danach mit R neu verbinden.").color(GRAPHIT.mute));
+            });
+    });
+}
+
+/// Command that removes a host's entry from known_hosts, in the
+/// `[host]:port` form Graphit (and OpenSSH) writes for non-22 ports.
+pub(crate) fn keygen_hint(host: &str, port: u16) -> String {
+    if port == 22 {
+        format!("ssh-keygen -R {host}")
+    } else {
+        format!("ssh-keygen -R \"[{host}]:{port}\"")
+    }
+}
+
+fn term_id(tab: u64) -> egui::Id {
+    egui::Id::unique(("term", tab))
+}
+
 /// Parse `#rrggbb`, falling back to the accent colour.
 pub(crate) fn hex_color(s: &str) -> Color32 {
     Color32::from_hex(s).unwrap_or(GRAPHIT.accent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::keygen_hint;
+
+    #[test]
+    fn keygen_hint_matches_known_hosts_format() {
+        assert_eq!(keygen_hint("web.lan", 22), "ssh-keygen -R web.lan");
+        assert_eq!(
+            keygen_hint("web.lan", 2222),
+            "ssh-keygen -R \"[web.lan]:2222\""
+        );
+        assert_eq!(keygen_hint("::1", 22), "ssh-keygen -R ::1");
+    }
 }

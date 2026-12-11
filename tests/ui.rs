@@ -1,3 +1,5 @@
+mod support;
+
 use std::sync::Arc;
 
 use egui_kittest::Harness;
@@ -123,4 +125,189 @@ fn terminal_gets_keys_after_clicking_a_session() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(reconnecting, "typed R did not reach the terminal");
+}
+
+#[test]
+fn host_key_dialog_shows_fingerprint() {
+    use graphit::ssh::prompt::PromptRequest;
+    let d = tempfile::tempdir().unwrap();
+    let mut h = harness(d.path());
+    let (tx, mut rx) = tokio::sync::oneshot::channel();
+    h.state_mut().push_prompt(PromptRequest::HostKeyUnknown {
+        hop: "deploy@web-01.lan:22".into(),
+        key_type: "ed25519".into(),
+        fingerprint: "SHA256:abcdefFINGERPRINT".into(),
+        reply: tx,
+    });
+    h.run_steps(3);
+    h.get_by_label("Unbekannter Host");
+    assert!(
+        h.query_by_label_contains("SHA256:abcdefFINGERPRINT")
+            .is_some()
+    );
+    h.get_by_label("Vertrauen").click();
+    h.run_steps(3);
+    assert_eq!(rx.try_recv(), Ok(true));
+    assert!(h.query_by_label("Vertrauen").is_none(), "dialog stays open");
+}
+
+#[test]
+fn passphrase_dialog_returns_secret_and_remember() {
+    use graphit::ssh::prompt::PromptRequest;
+    let d = tempfile::tempdir().unwrap();
+    let mut h = harness(d.path());
+    let (tx, mut rx) = tokio::sync::oneshot::channel();
+    h.state_mut().push_prompt(PromptRequest::Passphrase {
+        key_path: "/home/x/.ssh/id_ed25519".into(),
+        reply: tx,
+    });
+    h.run_steps(3);
+    h.get_by_label("Merken").click();
+    h.run_steps(1);
+    h.event(egui::Event::Text("hunter2".into()));
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    let a = rx.try_recv().expect("answered").expect("not cancelled");
+    assert_eq!(a.value, "hunter2");
+    assert!(a.remember);
+}
+
+fn wait(
+    h: &mut Harness<'static, GraphitApp>,
+    what: &str,
+    mut f: impl FnMut(&Harness<'static, GraphitApp>) -> bool,
+) {
+    for _ in 0..300 {
+        h.run_steps(1);
+        if f(h) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("timed out waiting for {what}");
+}
+
+#[test]
+fn files_panel_browses_hides_dotfiles_and_uploads_drops() {
+    let Some(sshd) = support::sshd::TestSshd::start() else {
+        return;
+    };
+    let d = tempfile::tempdir().unwrap();
+    let p = paths(d.path());
+    std::fs::copy(sshd.trusted_known_hosts(), &p.known_hosts).unwrap();
+    let remote = sshd.dir.path().join("remote");
+    std::fs::create_dir(&remote).unwrap();
+    std::fs::write(remote.join("hello.txt"), b"hi").unwrap();
+    std::fs::write(remote.join(".secret"), b"x").unwrap();
+    let session = Session {
+        id: Uuid::new_v4(),
+        name: "fixture".into(),
+        group: String::new(),
+        host: "127.0.0.1".into(),
+        port: sshd.port,
+        user: sshd.user.clone(),
+        identity_file: Some(sshd.client_key.clone()),
+        color: "#e5484d".into(),
+        via: vec![],
+    };
+    let mut h = harness(d.path());
+    h.state_mut().open_session(&session);
+    wait(&mut h, "path field", |h| h.query_by_label("Pfad").is_some());
+
+    let lines = |h: &Harness<'static, GraphitApp>| {
+        h.state()
+            .tab_screen(0)
+            .iter()
+            .filter(|l| !l.trim().is_empty())
+            .count()
+    };
+    wait(&mut h, "shell prompt", |h| lines(h) > 0);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    h.run_steps(2);
+    let before = lines(&h);
+    h.get_by_label("Pfad").click();
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.event(egui::Event::Text(remote.display().to_string()));
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    wait(&mut h, "hello.txt listed", |h| {
+        h.query_by_label("hello.txt").is_some()
+    });
+    assert!(
+        h.query_by_label(".secret").is_none(),
+        "dotfile shown by default"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    h.run_steps(2);
+    assert_eq!(
+        lines(&h),
+        before,
+        "Enter in the path field reached the shell: {:?}",
+        h.state().tab_screen(0)
+    );
+
+    h.get_by_label("Versteckte Dateien").click();
+    wait(&mut h, ".secret listed", |h| {
+        h.query_by_label(".secret").is_some()
+    });
+
+    let local = d.path().join("up.bin");
+    std::fs::write(&local, vec![7u8; 100_000]).unwrap();
+    h.input_mut()
+        .dropped_files
+        .push(Arc::new(Dropped(local.clone())));
+    wait(&mut h, "upload listed", |h| {
+        h.query_by_label("up.bin").is_some()
+    });
+    assert_eq!(std::fs::read(remote.join("up.bin")).unwrap().len(), 100_000);
+}
+
+#[test]
+fn changed_host_key_blocks_with_hint_and_no_bypass() {
+    let Some(sshd) = support::sshd::TestSshd::start() else {
+        return;
+    };
+    let d = tempfile::tempdir().unwrap();
+    let p = paths(d.path());
+    std::fs::write(
+        &p.known_hosts,
+        format!(
+            "[127.0.0.1]:{} ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMtvYiGG4lXnSpipUR6aU5vyxF1dcI2ZbEkxjwRnPkkT\n",
+            sshd.port
+        ),
+    )
+    .unwrap();
+    let mut h = harness(d.path());
+    h.state_mut()
+        .open_address(&format!("{}@127.0.0.1:{}", sshd.user, sshd.port))
+        .unwrap();
+    wait(&mut h, "warning", |h| {
+        h.query_by_label("Achtung: Host-Key hat sich geändert")
+            .is_some()
+    });
+    let hint = format!("ssh-keygen -R \"[127.0.0.1]:{}\"", sshd.port);
+    h.get_by_label(&hint);
+    assert!(h.query_by_label("Vertrauen").is_none());
+    let before = std::fs::read_to_string(&p.known_hosts).unwrap();
+    // R reconnects, but is blocked again: the stored key is never replaced.
+    h.event(egui::Event::Text("r".into()));
+    h.run_steps(20);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    h.run_steps(5);
+    h.get_by_label("Achtung: Host-Key hat sich geändert");
+    assert_eq!(std::fs::read_to_string(&p.known_hosts).unwrap(), before);
+}
+
+#[derive(Debug)]
+struct Dropped(std::path::PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
 }

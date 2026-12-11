@@ -283,7 +283,7 @@ fn session_row(ui: &mut egui::Ui, s: &Session, selected: bool) -> egui::Response
     resp
 }
 
-fn modal_frame() -> Frame {
+pub(crate) fn modal_frame() -> Frame {
     Frame::new()
         .fill(GRAPHIT.bg)
         .corner_radius(CornerRadius::same(12))
