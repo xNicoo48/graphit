@@ -14,15 +14,7 @@ fn main() -> eframe::Result {
         .init();
     let paths = AppPaths::system();
     let settings = Settings::load(&paths.config_dir.join("settings.toml"));
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Graphit")
-            .with_app_id("graphit")
-            .with_inner_size(settings.window_size)
-            .with_min_inner_size([720.0, 420.0])
-            .with_drag_and_drop(true),
-        ..Default::default()
-    };
+    let options = graphit::app::native_options(&settings);
     eframe::run_native(
         "Graphit",
         options,

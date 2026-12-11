@@ -380,6 +380,63 @@ fn ssh_config_group_listed_read_only() {
     assert!(h.query_by_label("Löschen").is_none());
 }
 
+/// Presses `key` inside a single frame and reports whether that frame asked the
+/// platform for the clipboard. (kittest's own key helpers spread the events over
+/// several passes and only the last pass's output is visible.)
+fn press_requests_paste(
+    h: &mut Harness<'static, GraphitApp>,
+    modifiers: egui::Modifiers,
+    key: egui::Key,
+) -> bool {
+    h.input_mut().events.push(egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    });
+    h.run_steps(1);
+    h.output()
+        .viewport_output
+        .values()
+        .any(|v| v.commands.contains(&egui::ViewportCommand::RequestPaste))
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn ctrl_shift_v_in_terminal_requests_paste() {
+    let d = tempfile::tempdir().unwrap();
+    let mut h = harness(d.path());
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    h.state_mut()
+        .open_address(&format!("u@127.0.0.1:{port}"))
+        .unwrap();
+    h.run_steps(3);
+    assert!(press_requests_paste(
+        &mut h,
+        egui::Modifiers::CTRL | egui::Modifiers::SHIFT,
+        egui::Key::V
+    ));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn ctrl_v_in_text_field_requests_paste() {
+    let d = tempfile::tempdir().unwrap();
+    let mut h = harness(d.path());
+    h.state_mut().open_palette();
+    h.run_steps(3);
+    assert!(press_requests_paste(
+        &mut h,
+        egui::Modifiers::CTRL,
+        egui::Key::V
+    ));
+}
+
 #[derive(Debug)]
 struct Dropped(std::path::PathBuf);
 

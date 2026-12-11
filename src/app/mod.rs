@@ -113,6 +113,11 @@ impl GraphitApp {
         }
     }
 
+    /// Open the quick-connect palette (⌘K / Strg+Shift+K).
+    pub fn open_palette(&mut self) {
+        self.palette_open = true;
+    }
+
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
@@ -374,6 +379,9 @@ impl GraphitApp {
         self.kb_free_at_start = ctx
             .memory(|m| m.focused())
             .is_none_or(|f| Some(f) == term_id);
+        if !cfg!(target_os = "macos") && !self.kb_free_at_start {
+            clipboard_keys(&ctx);
+        }
 
         let toggles_before = (
             self.settings.files_visible,
@@ -622,6 +630,51 @@ pub(crate) fn keygen_hint(host: &str, port: u16) -> String {
     }
 }
 
+/// With `clipboard_shortcuts` off, text fields no longer get Copy/Cut/Paste from
+/// Ctrl+C/X/V. Translate them back while a field (not the terminal) has focus.
+fn clipboard_keys(ctx: &egui::Context) {
+    let mut paste = false;
+    ctx.input_mut(|i| {
+        let mut out = Vec::with_capacity(i.events.len());
+        for e in i.events.drain(..) {
+            match &e {
+                egui::Event::Key {
+                    key,
+                    pressed,
+                    modifiers,
+                    ..
+                } if modifiers.ctrl && !modifiers.shift && !modifiers.alt => match (key, pressed) {
+                    (egui::Key::C, true) => out.push(egui::Event::Copy),
+                    (egui::Key::X, true) => out.push(egui::Event::Cut),
+                    (egui::Key::V, true) => paste = true,
+                    (egui::Key::C | egui::Key::X | egui::Key::V, false) => {}
+                    _ => out.push(e),
+                },
+                _ => out.push(e),
+            }
+        }
+        i.events = out;
+    });
+    if paste {
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+    }
+}
+
+/// Window options. Keeps Ctrl+C/X/V as plain keys on Linux/Windows so they reach
+/// the shell; Graphit maps the clipboard itself (see `clipboard_keys`).
+pub fn native_options(settings: &Settings) -> eframe::NativeOptions {
+    eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Graphit")
+            .with_app_id("graphit")
+            .with_inner_size(settings.window_size)
+            .with_min_inner_size([720.0, 420.0])
+            .with_drag_and_drop(true),
+        clipboard_shortcuts: cfg!(target_os = "macos"),
+        ..Default::default()
+    }
+}
+
 fn term_id(tab: u64) -> egui::Id {
     egui::Id::unique(("term", tab))
 }
@@ -634,6 +687,14 @@ pub(crate) fn hex_color(s: &str) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::keygen_hint;
+
+    #[test]
+    fn native_options_leave_ctrl_c_to_the_shell() {
+        // egui-winit would turn Ctrl+C/X/V into Copy/Cut/Paste and swallow the key,
+        // so the shell would never see Ctrl+C. Only macOS keeps them (⌘C ≠ Ctrl+C).
+        let o = super::native_options(&crate::config::Settings::default());
+        assert_eq!(o.clipboard_shortcuts, cfg!(target_os = "macos"));
+    }
 
     #[test]
     fn keygen_hint_matches_known_hosts_format() {

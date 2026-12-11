@@ -253,6 +253,15 @@ impl TermView<'_> {
                             out.copied = t.term.selection_to_string();
                             continue;
                         }
+                        if !cfg!(target_os = "macos")
+                            && modifiers.ctrl
+                            && modifiers.shift
+                            && key == egui::Key::V
+                        {
+                            ui.ctx()
+                                .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+                            continue;
+                        }
                         if modifiers.command && cfg!(target_os = "macos") {
                             continue;
                         }
