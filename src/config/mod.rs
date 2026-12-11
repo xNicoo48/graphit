@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 pub mod sessions;
 pub mod settings;
+pub mod ssh_config;
 
 pub use sessions::{
     JumpRef, LoadOutcome, SESSION_COLORS, Session, SessionStore, display_group, initials,
