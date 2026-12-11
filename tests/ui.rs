@@ -437,6 +437,46 @@ fn ctrl_v_in_text_field_requests_paste() {
     ));
 }
 
+#[test]
+fn remaining_tab_gets_keys_after_closing_the_active_one() {
+    let d = tempfile::tempdir().unwrap();
+    let mut h = harness(d.path());
+    let closed = || {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    };
+    let (p0, p1) = (closed(), closed());
+    h.state_mut()
+        .open_address(&format!("u@127.0.0.1:{p0}"))
+        .unwrap();
+    h.state_mut()
+        .open_address(&format!("u@127.0.0.1:{p1}"))
+        .unwrap();
+    let marks = |h: &Harness<'static, GraphitApp>, i: usize| {
+        h.state()
+            .tab_screen(i)
+            .iter()
+            .filter(|l| l.contains("[Verbindung getrennt]"))
+            .count()
+    };
+    wait(&mut h, "both disconnected", |h| {
+        marks(h, 0) == 1 && marks(h, 1) == 1
+    });
+    let close = if cfg!(target_os = "macos") {
+        egui::Modifiers::COMMAND
+    } else {
+        egui::Modifiers::CTRL | egui::Modifiers::SHIFT
+    };
+    h.key_press_modifiers(close, egui::Key::W);
+    h.run_steps(4);
+    assert_eq!(h.state().tab_screen(1).len(), 0, "second tab not closed");
+    h.event(egui::Event::Text("r".into()));
+    wait(&mut h, "reconnect of remaining tab", |h| marks(h, 0) >= 2);
+}
+
 #[derive(Debug)]
 struct Dropped(std::path::PathBuf);
 

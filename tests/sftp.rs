@@ -286,3 +286,32 @@ fn helpers() {
     assert_eq!(join_remote("/a/", b"x"), b"/a/x");
     assert_eq!(join_remote("/a", b"x"), b"/a/x");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn recursive_delete_handles_non_utf8_subfolders() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let Some(sshd) = TestSshd::start() else {
+        return;
+    };
+    let (_c, h) = setup(&sshd).await;
+    let root = sshd.dir.path().join("tree");
+    let sub = root.join(OsStr::from_bytes(b"bad\xffdir"));
+    std::fs::create_dir_all(sub.join("inner")).unwrap();
+    std::fs::write(sub.join("inner").join("f.txt"), b"x").unwrap();
+    std::fs::write(sub.join(OsStr::from_bytes(b"g\xfe.txt")), b"y").unwrap();
+    h.send(SftpCmd::Delete {
+        path: root.to_str().unwrap().as_bytes().to_vec(),
+        is_dir: true,
+    });
+    // The worker answers commands in order: a listing after the delete means it finished.
+    let parent = sshd.dir.path().to_str().unwrap().to_owned();
+    let entries = list(&h, &parent).await;
+    let errors: Vec<SftpEvent> = h
+        .drain()
+        .into_iter()
+        .filter(|e| matches!(e, SftpEvent::Error(_)))
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(!root.exists(), "tree still there: {entries:?}");
+}

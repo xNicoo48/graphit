@@ -107,7 +107,13 @@ pub fn sort_entries(v: &mut [DirEntry]) {
 }
 
 pub fn join_remote(dir: &str, name: &[u8]) -> Vec<u8> {
-    let mut v = dir.trim_end_matches('/').as_bytes().to_vec();
+    join_raw(dir.as_bytes(), name)
+}
+
+/// `join_remote` for a directory path that may not be UTF-8.
+fn join_raw(dir: &[u8], name: &[u8]) -> Vec<u8> {
+    let end = dir.iter().rposition(|b| *b != b'/').map_or(0, |i| i + 1);
+    let mut v = dir[..end].to_vec();
     v.push(b'/');
     v.extend_from_slice(name);
     v
@@ -302,14 +308,13 @@ async fn remove_tree(s: &SftpSession, root: Vec<u8>) -> Result<(), String> {
     let mut dirs = vec![root];
     let mut i = 0;
     while i < dirs.len() {
-        let d = String::from_utf8_lossy(&dirs[i]).into_owned();
         let rd = s.read_dir(dirs[i].clone()).await.map_err(err)?;
         for e in rd {
             let name = e.file_name().into_bytes();
             if name == b"." || name == b".." {
                 continue;
             }
-            let p = join_remote(&d, &name);
+            let p = join_raw(&dirs[i], &name);
             if e.metadata().is_dir() {
                 dirs.push(p);
             } else {
