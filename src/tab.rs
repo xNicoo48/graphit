@@ -129,6 +129,38 @@ impl Tab {
     }
 }
 
+const LOCALE_VARS: [&str; 14] = [
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "LC_COLLATE",
+    "LC_MONETARY",
+    "LC_MESSAGES",
+    "LC_PAPER",
+    "LC_NAME",
+    "LC_ADDRESS",
+    "LC_TELEPHONE",
+    "LC_MEASUREMENT",
+    "LC_IDENTIFICATION",
+];
+
+/// Locale variables to send to the server, like OpenSSH's `SendEnv LANG LC_*`.
+/// With no locale set at all (a GUI app started from the macOS Finder) it sends
+/// `LANG=C.UTF-8`, so remote programs don't fall back to ASCII.
+pub fn locale_env(var: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    let found: Vec<(String, String)> = LOCALE_VARS
+        .iter()
+        .filter_map(|k| var(k).filter(|v| !v.is_empty()).map(|v| (k.to_string(), v)))
+        .collect();
+    if found.is_empty() {
+        vec![("LANG".into(), "C.UTF-8".into())]
+    } else {
+        found
+    }
+}
+
 impl Drop for Tab {
     fn drop(&mut self) {
         let _ = self.cmd.send(TabCmd::Close);
@@ -227,6 +259,10 @@ impl TabTask {
         {
             return lost(e);
         }
+        for (k, v) in locale_env(|k| std::env::var(k).ok()) {
+            // Servers without `AcceptEnv` refuse this; that's fine.
+            let _ = channel.set_env(false, k, v).await;
+        }
         if let Err(e) = channel.request_shell(false).await {
             return lost(e);
         }
@@ -322,5 +358,50 @@ impl TabTask {
             .disconnect(russh::Disconnect::ByApplication, "", "de")
             .await;
         end
+    }
+}
+
+#[cfg(test)]
+mod locale_tests {
+    use super::locale_env;
+
+    fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |k| {
+            pairs
+                .iter()
+                .find(|(n, _)| *n == k)
+                .map(|(_, v)| v.to_string())
+        }
+    }
+
+    #[test]
+    fn forwards_lang_and_lc_vars() {
+        let got = locale_env(env(&[
+            ("LANG", "de_DE.UTF-8"),
+            ("LC_TIME", "en_GB.UTF-8"),
+            ("HOME", "/x"),
+        ]));
+        assert_eq!(
+            got,
+            vec![
+                ("LANG".to_string(), "de_DE.UTF-8".to_string()),
+                ("LC_TIME".to_string(), "en_GB.UTF-8".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn falls_back_to_utf8_when_nothing_set() {
+        // GUI apps started from the macOS Finder get no LANG at all.
+        assert_eq!(
+            locale_env(env(&[])),
+            vec![("LANG".to_string(), "C.UTF-8".to_string())]
+        );
+    }
+
+    #[test]
+    fn lc_all_alone_still_gets_no_lang_fallback() {
+        let got = locale_env(env(&[("LC_ALL", "de_DE.UTF-8")]));
+        assert_eq!(got, vec![("LC_ALL".to_string(), "de_DE.UTF-8".to_string())]);
     }
 }

@@ -94,6 +94,24 @@ fn echo_roundtrip() {
 }
 
 #[test]
+fn locale_reaches_server() {
+    let Some(sshd) = TestSshd::start() else {
+        return;
+    };
+    let rt = rt();
+    let mut tab = open(&rt, &sshd, sshd.port);
+    connected(&mut tab);
+    let want = graphit::tab::locale_env(|k| std::env::var(k).ok())
+        .into_iter()
+        .find(|(k, _)| k == "LANG")
+        .map(|(_, v)| v)
+        .unwrap_or_default();
+    tab.send(TabCmd::Input(b"echo L=$LANG=\n".to_vec()));
+    let line = format!("L={want}=");
+    wait_for(&mut tab, 5, "LANG", |t| screen_has(t, &line));
+}
+
+#[test]
 fn resize_reaches_server() {
     let Some(sshd) = TestSshd::start() else {
         return;

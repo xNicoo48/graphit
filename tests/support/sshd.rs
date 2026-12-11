@@ -90,7 +90,7 @@ impl TestSshd {
             format!(
                 "Port {port}\nListenAddress 127.0.0.1\nHostKey {hk}\nAuthorizedKeysFile {ak}\nPidFile {pid}\n\
                  UsePAM no\nStrictModes no\nPermitRootLogin yes\nAllowTcpForwarding yes\n\
-                 Subsystem sftp internal-sftp\nPasswordAuthentication {pw}\nKbdInteractiveAuthentication no\n\
+                 Subsystem sftp internal-sftp\nAcceptEnv LANG LC_*\nPasswordAuthentication {pw}\nKbdInteractiveAuthentication no\n\
                  LogLevel ERROR\n",
                 hk = host_key.display(),
                 ak = d.join("authorized_keys").display(),
