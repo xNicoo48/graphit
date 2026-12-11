@@ -113,6 +113,10 @@ pub fn fonts() -> FontDefinitions {
 /// Install fonts and the Graphit dark style.
 pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
+    // Terminal output can contain any character: draw a box instead of failing.
+    if !cfg!(test) {
+        ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    }
     ctx.set_theme(egui::Theme::Dark);
     let t = GRAPHIT;
     let mut v = egui::Visuals::dark();
