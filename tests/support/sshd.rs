@@ -141,6 +141,14 @@ impl TestSshd {
     /// Kill the server and every per-connection child.
     pub fn kill(&mut self) {
         if let Some(mut c) = self.child.take() {
+            // Per-connection sshd processes may leave the process group (setsid),
+            // so kill every descendant explicitly.
+            for pid in descendants(c.id()) {
+                #[cfg(unix)]
+                unsafe {
+                    libc::kill(pid as i32, libc::SIGKILL);
+                }
+            }
             #[cfg(unix)]
             unsafe {
                 libc::killpg(c.id() as i32, libc::SIGKILL);
@@ -171,4 +179,37 @@ fn whoami() -> String {
         .unwrap()
         .trim()
         .to_owned()
+}
+
+/// All transitive child processes of `root` (Linux /proc; empty elsewhere).
+fn descendants(root: u32) -> Vec<u32> {
+    let mut parents: Vec<(u32, u32)> = Vec::new();
+    if let Ok(dir) = std::fs::read_dir("/proc") {
+        for e in dir.flatten() {
+            let Ok(pid) = e.file_name().to_string_lossy().parse::<u32>() else {
+                continue;
+            };
+            let Ok(stat) = std::fs::read_to_string(e.path().join("stat")) else {
+                continue;
+            };
+            // Field 4 (ppid) follows the ")" that ends the command name.
+            let Some(rest) = stat.rsplit_once(')').map(|(_, r)| r) else {
+                continue;
+            };
+            if let Some(ppid) = rest.split_whitespace().nth(1).and_then(|p| p.parse().ok()) {
+                parents.push((pid, ppid));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut frontier = vec![root];
+    while let Some(p) = frontier.pop() {
+        for &(pid, ppid) in &parents {
+            if ppid == p && !out.contains(&pid) {
+                out.push(pid);
+                frontier.push(pid);
+            }
+        }
+    }
+    out
 }
