@@ -54,7 +54,12 @@ fn responder(script: Script) -> (graphit::ssh::prompt::PromptTx, Arc<Mutex<Scrip
 }
 
 fn hop(sshd: &TestSshd, host: &str, key: &std::path::Path) -> HopSpec {
-    HopSpec::new(sshd.user.clone(), host.into(), sshd.port, Some(key.to_path_buf()))
+    HopSpec::new(
+        sshd.user.clone(),
+        host.into(),
+        sshd.port,
+        Some(key.to_path_buf()),
+    )
 }
 
 fn ctx(
