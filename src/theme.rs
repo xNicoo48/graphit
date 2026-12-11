@@ -40,6 +40,12 @@ pub const GRAPHIT: Tokens = Tokens {
 /// Text colour on top of an `accent` fill.
 pub const ON_ACCENT: Color32 = Color32::from_rgb(0x06, 0x23, 0x1e);
 /// Colour for errors and the "disconnected" state.
+/// Dashed outline of the drop zone (mockup `edge2`).
+pub const EDGE2: Color32 = Color32::from_rgb(0x34, 0x38, 0x43);
+/// File icon fill (mockup `fileic`).
+pub const FILE_ICON: Color32 = Color32::from_rgb(0x4a, 0x50, 0x5c);
+/// Every other file row (mockup `zebra`, white at 2 %).
+pub const ZEBRA: Color32 = Color32::from_rgba_premultiplied(5, 5, 5, 5);
 pub const DANGER: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
 
 pub const UI_FONT: &str = "inter";

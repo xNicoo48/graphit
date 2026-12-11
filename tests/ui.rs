@@ -300,6 +300,86 @@ fn changed_host_key_blocks_with_hint_and_no_bypass() {
     assert_eq!(std::fs::read_to_string(&p.known_hosts).unwrap(), before);
 }
 
+#[test]
+fn layout_roundtrip() {
+    let d = tempfile::tempdir().unwrap();
+    seed(d.path());
+    let mut h = harness(d.path());
+    let base = h.get_by_label("web-01").rect().width();
+    h.state_mut().settings_mut().sidebar_width = 260.0;
+    h.state_mut().settings_mut().files_visible = false;
+    let ctx = h.ctx.clone();
+    h.state_mut().save_layout(&ctx);
+
+    let h2 = harness(d.path());
+    assert_eq!(h2.state().settings().sidebar_width, 260.0);
+    assert!(!h2.state().settings().files_visible);
+    // The new window really uses the stored width: rows fill sidebar minus padding.
+    let row = h2.get_by_label("web-01").rect().width();
+    assert!(
+        (row - (base + 40.0)).abs() < 2.0,
+        "row width {row}, base {base}"
+    );
+    assert!(
+        h2.query_by_label("Dateien").is_none(),
+        "files panel still shown"
+    );
+}
+
+#[test]
+fn panel_resize_is_saved_after_debounce() {
+    let d = tempfile::tempdir().unwrap();
+    seed(d.path());
+    let mut h = harness(d.path());
+    let settings = d.path().join("config").join("settings.toml");
+    // Drag the sidebar edge 60 px to the right.
+    let row = h.get_by_label("web-01").rect();
+    let edge = egui::pos2(row.max.x + 10.5, 400.0);
+    h.event(egui::Event::PointerMoved(edge));
+    h.run_steps(2);
+    h.event(egui::Event::PointerButton {
+        pos: edge,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Default::default(),
+    });
+    h.run_steps(1);
+    let to = edge + egui::vec2(60.0, 0.0);
+    h.event(egui::Event::PointerMoved(to));
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton {
+        pos: to,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Default::default(),
+    });
+    h.run_steps(2);
+    let w = h.state().settings().sidebar_width;
+    assert!((w - 280.0).abs() < 3.0, "sidebar width {w}");
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    h.run_steps(2);
+    let text = std::fs::read_to_string(&settings).expect("settings.toml written");
+    assert!(text.contains("sidebar_width = 2"), "{text}");
+}
+
+#[test]
+fn ssh_config_group_listed_read_only() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(
+        d.path().join("ssh_config"),
+        "Host lab\n  HostName 10.0.0.5\n  User pi\n",
+    )
+    .unwrap();
+    let mut h = harness(d.path());
+    h.get_by_label("SSH-Config");
+    h.get_by_label("lab").click_secondary();
+    h.run_steps(3);
+    h.get_by_label("Verbinden");
+    assert!(h.query_by_label("Bearbeiten").is_none());
+    assert!(h.query_by_label("Duplizieren").is_none());
+    assert!(h.query_by_label("Löschen").is_none());
+}
+
 #[derive(Debug)]
 struct Dropped(std::path::PathBuf);
 

@@ -213,13 +213,8 @@ fn folder_shape(p: &egui::Painter, c: Pos2, col: Color32, filled: bool) {
 }
 
 fn file_shape(p: &egui::Painter, c: Pos2) {
-    let r = Rect::from_center_size(c, Vec2::new(10.0, 13.0));
-    p.rect_stroke(
-        r,
-        1.5,
-        Stroke::new(1.2, GRAPHIT.mute),
-        egui::StrokeKind::Inside,
-    );
+    let r = Rect::from_center_size(c, Vec2::new(11.0, 14.0));
+    p.rect_filled(r, 2.0, theme::FILE_ICON);
 }
 
 /// What a row asked for this frame.
@@ -373,7 +368,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
                 .cloned()
                 .collect();
             let empty_view = visible.is_empty();
-            for e in visible {
+            for (n, e) in visible.into_iter().enumerate() {
                 if let Some((raw, text)) = st.renaming.as_mut()
                     && *raw == e.raw
                 {
@@ -397,7 +392,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
                     }
                     continue;
                 }
-                if let Some(a) = entry_row(ui, &e) {
+                if let Some(a) = entry_row(ui, &e, n % 2 == 0) {
                     action = Some((a, e));
                 }
             }
@@ -438,7 +433,7 @@ fn mute_center(ui: &mut egui::Ui, text: &str) {
     });
 }
 
-fn entry_row(ui: &mut egui::Ui, e: &DirEntry) -> Option<RowAction> {
+fn entry_row(ui: &mut egui::Ui, e: &DirEntry, zebra: bool) -> Option<RowAction> {
     let (rect, resp) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, e.name.as_str()));
@@ -449,6 +444,8 @@ fn entry_row(ui: &mut egui::Ui, e: &DirEntry) -> Option<RowAction> {
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 6.0, GRAPHIT.field);
+    } else if zebra {
+        p.rect_filled(rect, 0.0, theme::ZEBRA);
     }
     let icon_c = Pos2::new(rect.min.x + 14.0, rect.center().y);
     if e.is_dir {
@@ -547,23 +544,26 @@ fn drop_hint(ui: &mut egui::Ui, hovering: bool) {
         for w in corners.windows(2) {
             p.extend(Shape::dashed_line(
                 &[w[0], w[1]],
-                Stroke::new(1.0, GRAPHIT.edge),
+                Stroke::new(1.5, theme::EDGE2),
                 5.0,
                 4.0,
             ));
         }
     }
-    p.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        "Dateien hierher ziehen zum Hochladen",
-        FontId::proportional(11.5),
-        if hovering {
-            GRAPHIT.accent
-        } else {
-            GRAPHIT.mute
-        },
-    );
+    let col = if hovering {
+        GRAPHIT.accent
+    } else {
+        GRAPHIT.mute
+    };
+    for (dy, line) in [(-7.5, "Dateien hierher ziehen"), (7.5, "zum Hochladen")] {
+        p.text(
+            rect.center() + Vec2::new(0.0, dy),
+            Align2::CENTER_CENTER,
+            line,
+            FontId::proportional(11.5),
+            col,
+        );
+    }
 }
 
 fn transfers(ui: &mut egui::Ui, st: &mut FilesState, sftp: &SftpHandle) {

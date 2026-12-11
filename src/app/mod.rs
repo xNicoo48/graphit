@@ -72,6 +72,8 @@ pub struct GraphitApp {
     focus_term: bool,
     /// No widget other than the terminal had keyboard focus when the frame began.
     kb_free_at_start: bool,
+    /// When a panel width last changed and is not yet saved.
+    layout_dirty: Option<std::time::Instant>,
 }
 
 impl GraphitApp {
@@ -107,6 +109,38 @@ impl GraphitApp {
             palette_open: false,
             focus_term: false,
             kb_free_at_start: true,
+            layout_dirty: None,
+        }
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    pub fn settings_mut(&mut self) -> &mut Settings {
+        &mut self.settings
+    }
+
+    /// Write window size, panel widths and toggles to settings.toml.
+    pub fn save_layout(&mut self, ctx: &egui::Context) {
+        if let Some(r) = ctx.input(|i| i.viewport().inner_rect) {
+            self.settings.window_size = [r.width(), r.height()];
+        }
+        self.layout_dirty = None;
+        if let Err(e) = self
+            .settings
+            .save(&self.paths.config_dir.join("settings.toml"))
+        {
+            tracing::warn!("settings.toml: {e}");
+        }
+    }
+
+    /// Note a panel width; saves 500 ms after the last change.
+    fn track_width(&mut self, which: fn(&mut Settings) -> &mut f32, w: f32) {
+        let slot = which(&mut self.settings);
+        if (*slot - w).abs() > 1.0 {
+            *slot = w;
+            self.layout_dirty = Some(std::time::Instant::now());
         }
     }
 
@@ -316,6 +350,7 @@ impl GraphitApp {
         if !self.themed {
             theme::apply(&ctx);
             self.themed = true;
+            tracing::info!("first frame");
         }
         let _ = self.ctx.set(ctx.clone());
         for t in &mut self.tabs {
@@ -340,6 +375,11 @@ impl GraphitApp {
             .memory(|m| m.focused())
             .is_none_or(|f| Some(f) == term_id);
 
+        let toggles_before = (
+            self.settings.files_visible,
+            self.settings.show_hidden,
+            self.settings.collapsed_groups.clone(),
+        );
         let chrome = Frame::new().fill(GRAPHIT.chrome);
         egui::Panel::top("tabbar")
             .exact_size(38.0)
@@ -355,7 +395,7 @@ impl GraphitApp {
             .show(ui, |ui| {
                 statusbar::show(self, ui);
             });
-        egui::Panel::left("sidebar")
+        let side = egui::Panel::left("sidebar")
             .resizable(true)
             .default_size(self.settings.sidebar_width)
             .size_range(170.0..=420.0)
@@ -367,8 +407,9 @@ impl GraphitApp {
             .show(ui, |ui| {
                 sidebar::show(self, ui);
             });
+        self.track_width(|s| &mut s.sidebar_width, side.response.rect.width());
         if self.settings.files_visible {
-            egui::Panel::right("files")
+            let files = egui::Panel::right("files")
                 .resizable(true)
                 .default_size(self.settings.files_width)
                 .size_range(200.0..=520.0)
@@ -380,6 +421,7 @@ impl GraphitApp {
                 .show(ui, |ui| {
                     files::show(self, ui);
                 });
+            self.track_width(|s| &mut s.files_width, files.response.rect.width());
         }
         egui::CentralPanel::default()
             .frame(Frame::new().fill(GRAPHIT.term))
@@ -388,6 +430,22 @@ impl GraphitApp {
             });
         sidebar::dialogs(self, &ctx);
         palette::show(self, &ctx);
+        let toggles_after = (
+            self.settings.files_visible,
+            self.settings.show_hidden,
+            self.settings.collapsed_groups.clone(),
+        );
+        if toggles_before != toggles_after {
+            self.layout_dirty = Some(std::time::Instant::now());
+        }
+        if let Some(t) = self.layout_dirty {
+            let wait = std::time::Duration::from_millis(500);
+            if t.elapsed() >= wait {
+                self.save_layout(&ctx);
+            } else {
+                ctx.request_repaint_after(wait - t.elapsed());
+            }
+        }
         self.dialogs.show(&ctx);
         self.notice_toast(&ctx);
     }
@@ -493,6 +551,12 @@ impl GraphitApp {
 impl eframe::App for GraphitApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.frame_ui(ui);
+    }
+
+    fn on_exit(&mut self) {
+        if let Some(ctx) = self.ctx.get().cloned() {
+            self.save_layout(&ctx);
+        }
     }
 }
 

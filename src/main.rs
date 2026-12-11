@@ -27,7 +27,7 @@ fn main() -> eframe::Result {
         "Graphit",
         options,
         Box::new(move |_cc| {
-            tracing::info!("first frame");
+            tracing::info!("window created");
             Ok(Box::new(GraphitApp::new(paths, Arc::new(KeyringStore))))
         }),
     )
