@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Graphit
+GenericName=SSH-Client
+Comment=SSH-Client mit Tabs und SFTP-Dateibrowser
+Exec=graphit
+Icon=graphit
+Terminal=false
+Categories=Network;RemoteAccess;System;TerminalEmulator;
+Keywords=ssh;sftp;terminal;
+StartupWMClass=graphit

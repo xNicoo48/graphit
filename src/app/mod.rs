@@ -660,6 +660,12 @@ fn clipboard_keys(ctx: &egui::Context) {
     }
 }
 
+/// The window and taskbar icon (the bundles carry their own icon files).
+fn app_icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../../assets/icon/graphit-256.png"))
+        .expect("embedded icon is a valid PNG")
+}
+
 /// Window options. Keeps Ctrl+C/X/V as plain keys on Linux/Windows so they reach
 /// the shell; Graphit maps the clipboard itself (see `clipboard_keys`).
 pub fn native_options(settings: &Settings) -> eframe::NativeOptions {
@@ -669,7 +675,8 @@ pub fn native_options(settings: &Settings) -> eframe::NativeOptions {
             .with_app_id("graphit")
             .with_inner_size(settings.window_size)
             .with_min_inner_size([720.0, 420.0])
-            .with_drag_and_drop(true),
+            .with_drag_and_drop(true)
+            .with_icon(Arc::new(app_icon())),
         clipboard_shortcuts: cfg!(target_os = "macos"),
         ..Default::default()
     }
@@ -687,6 +694,14 @@ pub(crate) fn hex_color(s: &str) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::keygen_hint;
+
+    #[test]
+    fn window_has_the_app_icon() {
+        let o = super::native_options(&crate::config::Settings::default());
+        let icon = o.viewport.icon.expect("window icon set");
+        assert_eq!((icon.width, icon.height), (256, 256));
+        assert_eq!(icon.rgba.len(), 256 * 256 * 4);
+    }
 
     #[test]
     fn native_options_leave_ctrl_c_to_the_shell() {

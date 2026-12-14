@@ -1,101 +1,121 @@
 # Graphit
 
-Ein moderner SSH-Client mit Tabs, gespeicherten Sessions, Sprung-Hosts und
-SFTP-Dateibrowser – komplett in Rust, für Linux und macOS (Windows läuft mit).
+*English · [Deutsch](README.de.md)*
 
-*A modern SSH client with tabs, saved sessions, jump hosts and an SFTP file
-browser, written in Rust.*
+A modern SSH client with tabs, saved sessions, jump hosts and an SFTP file
+browser – written entirely in Rust, for Linux and macOS (Windows works too).
 
-![Graphit mit zwei Tabs, Session-Liste und Dateibrowser](docs/screenshot.png)
+[![Support Graphit on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/xnicoo48)
 
-## Funktionen
+![Graphit with two tabs, the session list and the file browser](docs/screenshot.png)
 
-- **Terminal in Tabs** – xterm-256color, Truecolor, Unicode inklusive breiter
-  Zeichen, Mausunterstützung (z. B. in vim, htop), Scrollback, Kopieren und
-  Einfügen. Tabs lassen sich per Drag & Drop umsortieren.
-- **Gespeicherte Sessions** – gruppiert, durchsuchbar, mit Farbe und Kürzel pro
-  Server. Anlegen, bearbeiten, duplizieren, löschen.
-- **Sprung-Hosts (ProxyJump)** – beliebig viele Zwischenstationen, als
-  gespeicherte Session oder als `user@host:port`.
-- **`~/.ssh/config`** – Hosts aus der eigenen SSH-Konfiguration erscheinen
-  automatisch in der Gruppe „SSH-Config“ (inklusive `ProxyJump`,
-  `IdentityFile`, `Port`, `User`).
-- **SFTP-Dateibrowser** – neben dem Terminal, für die Verbindung des aktiven
-  Tabs: Ordner durchsuchen, hochladen per Drag & Drop, herunterladen,
-  umbenennen, löschen, neue Ordner, versteckte Dateien ein-/ausblenden.
-  Übertragungen laufen im Hintergrund und lassen sich abbrechen.
-- **Schnellverbindung** – ⌘K (macOS) bzw. Strg+Shift+K (Linux/Windows): Session
-  suchen oder einfach `user@host:port` tippen.
-- **Anmeldung** – SSH-Agent, Schlüsseldateien (auch mit Passphrase), Passwort
-  und Keyboard-Interactive (z. B. für 2FA).
-- **Statuszeile** – Verbindungsstatus, Schlüsseltyp, Anzahl der Sprünge,
-  Latenz und Terminalgröße.
-- **Neu verbinden** – nach einem Verbindungsabbruch mit `R`.
+> The user interface is in German for now; English is on the way.
 
-| Tastenkürzel | macOS | Linux / Windows |
+## Download
+
+Get the latest version from the
+[Releases page](https://github.com/xNicoo48/graphit/releases/latest):
+
+| System | File | How to install |
 | --- | --- | --- |
-| Schnellverbindung | ⌘K | Strg+Shift+K |
-| Tab schließen | ⌘W | Strg+Shift+W |
-| Zu Tab 1–9 | ⌘1 … ⌘9 | Strg+1 … Strg+9 |
-| Kopieren | ⌘C | Strg+Shift+C |
-| Einfügen | ⌘V | Strg+Shift+V oder Rechtsklick |
+| macOS (Apple Silicon and Intel) | `Graphit-…-macos.dmg` | Open it and drag Graphit into Applications. |
+| Windows 10/11 | `Graphit-…-windows-x64.zip` | Unzip and start `graphit.exe`. |
+| Debian, Ubuntu and derivatives | `graphit_…_amd64.deb` | `sudo apt install ./graphit_…_amd64.deb` |
+| Other Linux distributions | `graphit-…-linux-x86_64.tar.gz` | Unpack and run `./install.sh` (installs for your user, no root needed). |
 
-Unter Linux bleiben Strg+K und Strg+W bei der Shell (Zeile löschen, Wort
-löschen); deshalb nutzt Graphit dort Strg+Shift.
+**The downloads are not signed yet**, so your system will warn you the first
+time:
 
-## Bauen
+- **macOS:** right-click Graphit in Applications → *Open* → *Open*. On newer
+  macOS versions: try to open it once, then go to *System Settings → Privacy &
+  Security* and click *Open Anyway*.
+- **Windows:** in the SmartScreen window click *More info* → *Run anyway*.
 
-Voraussetzung ist eine aktuelle Rust-Toolchain (Edition 2024).
+## Features
+
+- **Terminal tabs** – xterm-256color, true colour, Unicode including wide
+  characters, mouse support (e.g. in vim or htop), scrollback, copy and paste.
+  Drag tabs to reorder them.
+- **Saved sessions** – grouped, searchable, with a colour and initials per
+  server. Create, edit, duplicate, delete.
+- **Jump hosts (ProxyJump)** – any number of hops, as saved sessions or as
+  `user@host:port`.
+- **`~/.ssh/config`** – hosts from your SSH config show up automatically in the
+  “SSH-Config” group (including `ProxyJump`, `IdentityFile`, `Port`, `User`).
+- **SFTP file browser** – next to the terminal, for the active tab's
+  connection: browse, upload by drag & drop, download, rename, delete, create
+  folders, show or hide hidden files. Transfers run in the background and can be
+  cancelled.
+- **Quick connect** – ⌘K (macOS) or Ctrl+Shift+K (Linux/Windows): search a
+  session or just type `user@host:port`.
+- **Authentication** – SSH agent, key files (with passphrase), password and
+  keyboard-interactive (e.g. for 2FA).
+- **Status bar** – connection state, key type, number of hops, latency and
+  terminal size.
+- **Reconnect** – press `R` after a connection drops.
+
+| Shortcut | macOS | Linux / Windows |
+| --- | --- | --- |
+| Quick connect | ⌘K | Ctrl+Shift+K |
+| Close tab | ⌘W | Ctrl+Shift+W |
+| Go to tab 1–9 | ⌘1 … ⌘9 | Ctrl+1 … Ctrl+9 |
+| Copy | ⌘C | Ctrl+Shift+C |
+| Paste | ⌘V | Ctrl+Shift+V or right-click |
+
+On Linux and Windows, Ctrl+C, Ctrl+K and Ctrl+W stay with the shell (interrupt,
+kill line, delete word), which is why Graphit uses Ctrl+Shift there.
+
+## Building from source
+
+You need a recent Rust toolchain (edition 2024), from <https://rustup.rs>.
 
 ```sh
+git clone https://github.com/xNicoo48/graphit.git
+cd graphit
 cargo run --release
 ```
 
-Unter Linux werden zusätzlich die Entwicklerpakete für das Fenstersystem
-benötigt, z. B. unter Debian/Ubuntu:
+- **Linux:** also install the windowing development packages, e.g. on
+  Debian/Ubuntu: `sudo apt-get install libxkbcommon-dev libgtk-3-dev`.
+- **macOS:** the Xcode command line tools (`xcode-select --install`).
+  `scripts/bundle-macos.sh` builds `target/Graphit.app`.
+- **Windows:** the Visual Studio Build Tools, which rustup offers to install.
 
-```sh
-sudo apt-get install libxkbcommon-dev libgtk-3-dev
-```
+Tests: `cargo test`. The integration tests start their own `sshd` on a free
+port and are skipped when OpenSSH is not installed.
 
-Tests: `cargo test`. Die Integrationstests starten einen eigenen `sshd` auf
-einem freien Port und werden übersprungen, wenn OpenSSH nicht installiert ist.
+Graphit uses no C libraries for SSH (no OpenSSL, no libssh): the protocol comes
+from [russh](https://github.com/Eugeny/russh).
 
-Graphit verwendet keine C-Bibliotheken für SSH (kein OpenSSL, kein libssh):
-das Protokoll kommt von [russh](https://github.com/Eugeny/russh).
+## Security
 
-## Sicherheit
+- **Host keys** – Graphit checks every server (every jump host too) against
+  `~/.ssh/known_hosts`. For an unknown host it shows the SHA256 fingerprint and
+  asks; the key is only added after you click *Trust*. Enter alone never
+  confirms.
+- **Changed host key** – the connection is blocked. There is no “connect
+  anyway” button. Graphit shows the affected line in `known_hosts` and the
+  command to remove it (`ssh-keygen -R …`) once you have checked the new key.
+- **Passwords and passphrases** – never stored in plain text. Only when you
+  tick *Remember* do they go into the system keychain (macOS Keychain, Secret
+  Service on Linux, Windows Credential Manager).
+- **`known_hosts`** – read and only appended to, never rewritten. A newly
+  created file gets mode `0600`, its folder `0700`.
+- **`~/.ssh/config`** – read only. Sessions from the SSH config cannot be edited
+  or deleted in Graphit.
+- **Graphit's own files** – sessions and settings are TOML files in the config
+  folder (e.g. `~/.config/graphit/` on Linux). A damaged `sessions.toml` is set
+  aside (`sessions.toml.broken-<time>`), never overwritten.
 
-- **Host-Keys** – Graphit prüft jeden Server (auch jeden Sprung-Host) gegen
-  `~/.ssh/known_hosts`. Bei einem unbekannten Host zeigt es den
-  SHA256-Fingerabdruck und fragt nach; erst nach „Vertrauen“ wird der Schlüssel
-  angehängt. Enter allein bestätigt nie.
-- **Geänderter Host-Key** – die Verbindung wird blockiert. Es gibt keinen
-  Knopf „trotzdem verbinden“. Graphit zeigt die betroffene Zeile in
-  `known_hosts` und den Befehl zum Entfernen (`ssh-keygen -R …`), nachdem der
-  neue Schlüssel geprüft wurde.
-- **Passwörter und Passphrasen** – werden nie im Klartext gespeichert. Nur
-  wenn „Merken“ angehakt ist, landen sie im Schlüsselbund des Systems (macOS
-  Keychain, Secret Service unter Linux, Windows Credential Manager).
-- **`known_hosts`** – wird gelesen und nur ergänzt, nie umgeschrieben. Eine
-  neu angelegte Datei bekommt die Rechte `0600`, der Ordner `0700`.
-- **`~/.ssh/config`** – wird nur gelesen. Sessions aus der SSH-Config lassen
-  sich in Graphit nicht bearbeiten oder löschen.
-- **Eigene Dateien** – Sessions und Einstellungen liegen als TOML im
-  Konfigurationsordner (z. B. `~/.config/graphit/` unter Linux). Eine
-  beschädigte `sessions.toml` wird beiseitegelegt
-  (`sessions.toml.broken-<Zeit>`), nicht überschrieben.
+## Not included
 
-## Nicht enthalten
+Version 1 deliberately has no X11 forwarding or X server, no RDP, no VNC, no
+port tunnels, no multi-exec (same input to several tabs), no serial
+connections, no local shell tabs, no split panes, no light theme, no plugins
+and no sync between devices. These are candidates for later versions.
 
-Version 1 bietet bewusst kein X11-Forwarding beziehungsweise keinen X-Server,
-kein RDP, kein VNC, keine Port-Tunnel, kein Multi-Exec (gleiche Eingabe an
-mehrere Tabs), keine seriellen Verbindungen, keine lokalen Shell-Tabs, keine
-geteilten Ansichten (Split Panes), kein helles Theme, keine Plugins und keinen
-Sync zwischen Geräten. Das sind Kandidaten für spätere Versionen.
+## License
 
-## Lizenz
-
-Graphit steht unter `MIT OR Apache-2.0` (siehe `LICENSE-MIT`,
-`LICENSE-APACHE`). Die eingebetteten Schriften Inter und JetBrains Mono stehen
-unter der SIL Open Font License (siehe `assets/fonts/`).
+Graphit is licensed under `MIT OR Apache-2.0` (see `LICENSE-MIT`,
+`LICENSE-APACHE`). The embedded fonts Inter and JetBrains Mono are under the
+SIL Open Font License (see `assets/fonts/`).
