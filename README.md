@@ -53,6 +53,11 @@ time:
 - **Status bar** – connection state, key type, number of hops, latency and
   terminal size.
 - **Reconnect** – press `R` after a connection drops.
+- **Update check** – once a day Graphit asks GitHub whether a newer release
+  exists and, if so, shows a link in the status bar. Nothing is downloaded or
+  installed automatically. The only data sent is this one request to
+  `api.github.com`; switch it off in the command palette (“Automatische
+  Update-Prüfung”) or with `check_updates = false` in `settings.toml`.
 
 | Shortcut | macOS | Linux / Windows |
 | --- | --- | --- |

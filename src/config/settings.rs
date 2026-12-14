@@ -15,6 +15,10 @@ pub struct Settings {
     pub show_hidden: bool,
     pub scrollback: usize,
     pub collapsed_groups: Vec<String>,
+    /// Ask GitHub once a day whether a newer release exists.
+    pub check_updates: bool,
+    /// Last successful update check (Unix seconds, 0 = never).
+    pub last_update_check: u64,
 }
 
 impl Default for Settings {
@@ -27,6 +31,8 @@ impl Default for Settings {
             show_hidden: false,
             scrollback: 10_000,
             collapsed_groups: Vec::new(),
+            check_updates: true,
+            last_update_check: 0,
         }
     }
 }
