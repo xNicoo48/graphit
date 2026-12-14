@@ -14,6 +14,35 @@ pub enum PaletteItem {
     Session(Uuid),
     /// A typed `user@host:port`.
     Connect(String),
+    Command(Command),
+}
+
+/// App commands offered when the query matches their name.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Command {
+    CheckUpdates,
+    ToggleAutoUpdate,
+}
+
+impl Command {
+    const ALL: [Command; 2] = [Command::CheckUpdates, Command::ToggleAutoUpdate];
+
+    /// The title shown in the palette (the toggle names what it will do).
+    pub fn title(self, auto_on: bool) -> &'static str {
+        match self {
+            Command::CheckUpdates => "Nach Updates suchen",
+            Command::ToggleAutoUpdate if auto_on => "Automatische Update-Prüfung ausschalten",
+            Command::ToggleAutoUpdate => "Automatische Update-Prüfung einschalten",
+        }
+    }
+
+    fn matches(self, q: &str) -> bool {
+        let q = q.to_lowercase();
+        q.len() >= 2
+            && [self.title(true), self.title(false)]
+                .iter()
+                .any(|t| t.to_lowercase().contains(&q))
+    }
 }
 
 /// Matching sessions (at most 8), then `Connect(query)` if it parses as an address.
@@ -24,6 +53,13 @@ pub fn palette_items(query: &str, sessions: &[Session]) -> Vec<PaletteItem> {
         .take(8)
         .map(|s| PaletteItem::Session(s.id))
         .collect();
+    // Commands before "connect to <query>": "update" is also a valid host name.
+    v.extend(
+        Command::ALL
+            .into_iter()
+            .filter(|c| c.matches(q))
+            .map(PaletteItem::Command),
+    );
     if !q.is_empty() && parse_address(q, "user").is_ok() {
         v.push(PaletteItem::Connect(q.to_owned()));
     }
@@ -90,6 +126,10 @@ pub fn show(app: &mut GraphitApp, ctx: &egui::Context) {
                     PaletteItem::Connect(a) => {
                         (format!("Verbinden mit {a}"), "Schnellverbindung".into())
                     }
+                    PaletteItem::Command(c) => (
+                        c.title(app.settings.check_updates).to_owned(),
+                        "Befehl".into(),
+                    ),
                 };
                 let (rect, resp) = ui.allocate_exact_size(
                     egui::vec2(ui.available_width(), 36.0),
@@ -149,6 +189,11 @@ pub fn show(app: &mut GraphitApp, ctx: &egui::Context) {
                     app.dialogs.toast(format!("{addr}: {e}"));
                 }
             }
+            PaletteItem::Command(Command::CheckUpdates) => app.check_for_updates(true),
+            PaletteItem::Command(Command::ToggleAutoUpdate) => {
+                app.settings.check_updates = !app.settings.check_updates;
+                app.save_settings();
+            }
         }
     }
     if close {
@@ -186,6 +231,27 @@ mod tests {
                 PaletteItem::Session(all[2].id),
                 PaletteItem::Connect("web".into()),
             ]
+        );
+    }
+
+    #[test]
+    fn palette_items_offers_update_commands() {
+        let want = vec![
+            PaletteItem::Command(Command::CheckUpdates),
+            PaletteItem::Command(Command::ToggleAutoUpdate),
+        ];
+        let mut with_connect = want.clone();
+        with_connect.push(PaletteItem::Connect("update".into()));
+        assert_eq!(palette_items("update", &[]), with_connect);
+        assert_eq!(palette_items("Upd", &[])[..2], want[..]);
+        assert_eq!(
+            palette_items("suchen", &[])[0],
+            PaletteItem::Command(Command::CheckUpdates)
+        );
+        assert!(
+            !palette_items("", &[s("a")])
+                .iter()
+                .any(|i| matches!(i, PaletteItem::Command(_)))
         );
     }
 

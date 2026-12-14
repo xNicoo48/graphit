@@ -53,6 +53,12 @@ Start:
 - **Statuszeile** – Verbindungsstatus, Schlüsseltyp, Anzahl der Sprünge,
   Latenz und Terminalgröße.
 - **Neu verbinden** – nach einem Verbindungsabbruch mit `R`.
+- **Update-Prüfung** – einmal am Tag fragt Graphit bei GitHub nach, ob es eine
+  neuere Version gibt, und zeigt dann einen Link in der Statuszeile. Es wird
+  nichts automatisch heruntergeladen oder installiert. Gesendet wird nur diese
+  eine Anfrage an `api.github.com`; abschalten lässt sie sich in der
+  Befehlspalette („Automatische Update-Prüfung“) oder mit
+  `check_updates = false` in der `settings.toml`.
 
 | Tastenkürzel | macOS | Linux / Windows |
 | --- | --- | --- |

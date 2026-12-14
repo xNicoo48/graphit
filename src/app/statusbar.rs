@@ -13,6 +13,10 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
         let small = |t: String| RichText::new(t).size(11.5).color(GRAPHIT.mute);
         let Some(tab) = app.tabs.get(app.active) else {
             ui.label(small("Nicht verbunden".into()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(12.0);
+                update_link(app, ui);
+            });
             return;
         };
         let state = match &tab.status {
@@ -40,6 +44,27 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
             if let Some(s) = size {
                 ui.label(small(format!("UTF-8 · {}×{}", s.cols, s.rows)));
             }
+            update_link(app, ui);
         });
     });
+}
+
+/// "Update x.y.z verfügbar": opens the release page in the browser.
+fn update_link(app: &GraphitApp, ui: &mut egui::Ui) {
+    let Some(rel) = &app.update_available else {
+        return;
+    };
+    let r = ui
+        .add(
+            egui::Button::new(
+                RichText::new(format!("Update {} verfügbar", rel.version))
+                    .size(11.5)
+                    .color(GRAPHIT.accent),
+            )
+            .frame(false),
+        )
+        .on_hover_text("Release-Seite im Browser öffnen");
+    if r.clicked() {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(rel.url.clone()));
+    }
 }

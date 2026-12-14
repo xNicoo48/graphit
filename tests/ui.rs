@@ -5,7 +5,7 @@ use std::sync::Arc;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use graphit::app::{AppPaths, GraphitApp};
-use graphit::config::{Session, SessionStore};
+use graphit::config::{Session, SessionStore, Settings};
 use graphit::ssh::secrets::MemoryStore;
 use uuid::Uuid;
 
@@ -15,6 +15,8 @@ pub fn paths(dir: &std::path::Path) -> AppPaths {
         known_hosts: dir.join("known_hosts"),
         ssh_config: dir.join("ssh_config"),
         home: dir.to_path_buf(),
+        // Nothing listens here: tests never ask the real GitHub.
+        update_url: "http://127.0.0.1:1/latest".into(),
     }
 }
 
@@ -37,7 +39,11 @@ fn seed(dir: &std::path::Path) {
 }
 
 fn harness(dir: &std::path::Path) -> Harness<'static, GraphitApp> {
-    let app = GraphitApp::new(paths(dir), Arc::new(MemoryStore::default()));
+    harness_with(paths(dir))
+}
+
+fn harness_with(paths: AppPaths) -> Harness<'static, GraphitApp> {
+    let app = GraphitApp::new(paths, Arc::new(MemoryStore::default()));
     let mut h = Harness::builder()
         .with_size([1200.0, 760.0])
         .build_ui_state(|ui, app: &mut GraphitApp| app.frame_ui(ui), app);
@@ -512,4 +518,104 @@ impl egui::DroppedFile for Dropped {
     fn bytes(&self) -> Result<Vec<u8>, String> {
         std::fs::read(&self.0).map_err(|e| e.to_string())
     }
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+#[test]
+fn update_notice_appears_and_the_check_is_remembered() {
+    let srv = support::http::TestHttp::start(200, r#"{"tag_name":"v9.9.9"}"#);
+    let d = tempfile::tempdir().unwrap();
+    let mut p = paths(d.path());
+    p.update_url = srv.url.clone();
+    let mut h = harness_with(p);
+    wait(&mut h, "update notice", |h| {
+        h.query_by_label("Update 9.9.9 verfügbar").is_some()
+    });
+    assert_eq!(srv.hits(), 1);
+    let last = h.state().settings().last_update_check;
+    assert!(now_secs() - last < 60, "last check not recorded: {last}");
+    let saved = Settings::load(&d.path().join("config").join("settings.toml"));
+    assert_eq!(saved.last_update_check, last, "check time not saved");
+}
+
+#[test]
+fn no_automatic_check_when_not_due_or_switched_off() {
+    let srv = support::http::TestHttp::start(200, r#"{"tag_name":"v9.9.9"}"#);
+    for settings in [
+        Settings {
+            last_update_check: now_secs(),
+            ..Settings::default()
+        },
+        Settings {
+            check_updates: false,
+            ..Settings::default()
+        },
+    ] {
+        let d = tempfile::tempdir().unwrap();
+        settings
+            .save(&d.path().join("config").join("settings.toml"))
+            .unwrap();
+        let mut p = paths(d.path());
+        p.update_url = srv.url.clone();
+        let mut h = harness_with(p);
+        for _ in 0..20 {
+            h.run_steps(1);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(h.query_by_label("Update 9.9.9 verfügbar").is_none());
+    }
+    assert_eq!(srv.hits(), 0);
+}
+
+#[test]
+fn manual_check_from_the_palette_reports_up_to_date() {
+    let srv = support::http::TestHttp::start(
+        200,
+        &format!(r#"{{"tag_name":"v{}"}}"#, env!("CARGO_PKG_VERSION")),
+    );
+    let d = tempfile::tempdir().unwrap();
+    Settings {
+        check_updates: false,
+        ..Settings::default()
+    }
+    .save(&d.path().join("config").join("settings.toml"))
+    .unwrap();
+    let mut p = paths(d.path());
+    p.update_url = srv.url.clone();
+    let mut h = harness_with(p);
+    h.state_mut().open_palette();
+    h.run_steps(2);
+    h.event(egui::Event::Text("updates suchen".into()));
+    h.run_steps(6);
+    h.get_by_label("Nach Updates suchen").click();
+    let msg = format!("Graphit ist aktuell ({})", env!("CARGO_PKG_VERSION"));
+    wait(&mut h, "up-to-date toast", |h| {
+        h.query_by_label(&msg).is_some()
+    });
+    assert_eq!(srv.hits(), 1);
+}
+
+#[test]
+fn palette_switches_the_automatic_check_off() {
+    let d = tempfile::tempdir().unwrap();
+    let mut h = harness(d.path());
+    assert!(h.state().settings().check_updates);
+    h.state_mut().open_palette();
+    h.run_steps(2);
+    h.event(egui::Event::Text("update".into()));
+    // The palette re-centres over a few frames as rows appear; click once it is still.
+    h.run_steps(6);
+    h.get_by_label("Automatische Update-Prüfung ausschalten")
+        .click();
+    h.run_steps(2);
+    assert!(!h.state().settings().check_updates);
+    assert!(h.state().tab_status(0).is_none(), "clicked the wrong row");
+    let saved = Settings::load(&d.path().join("config").join("settings.toml"));
+    assert!(!saved.check_updates, "switch not saved");
 }

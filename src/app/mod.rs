@@ -33,6 +33,8 @@ pub struct AppPaths {
     pub known_hosts: PathBuf,
     pub ssh_config: PathBuf,
     pub home: PathBuf,
+    /// Where the update check asks for the latest release.
+    pub update_url: String,
 }
 
 impl AppPaths {
@@ -46,6 +48,7 @@ impl AppPaths {
             known_hosts: crate::ssh::known_hosts::default_known_hosts(),
             ssh_config: home.join(".ssh").join("config"),
             home,
+            update_url: crate::update::RELEASES_API.into(),
         }
     }
 }
@@ -74,6 +77,21 @@ pub struct GraphitApp {
     kb_free_at_start: bool,
     /// When a panel width last changed and is not yet saved.
     layout_dirty: Option<std::time::Instant>,
+    /// A newer release, once the update check found one.
+    pub(crate) update_available: Option<crate::update::Release>,
+    /// A running update check and whether the user asked for it.
+    update_rx: Option<(std::sync::mpsc::Receiver<UpdateResult>, bool)>,
+    /// The automatic check at start has been considered.
+    update_started: bool,
+}
+
+type UpdateResult = Result<Option<crate::update::Release>, String>;
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 impl GraphitApp {
@@ -110,6 +128,87 @@ impl GraphitApp {
             focus_term: false,
             kb_free_at_start: true,
             layout_dirty: None,
+            update_available: None,
+            update_rx: None,
+            update_started: false,
+        }
+    }
+
+    /// Write settings.toml as it is now.
+    pub fn save_settings(&self) {
+        if let Err(e) = self
+            .settings
+            .save(&self.paths.config_dir.join("settings.toml"))
+        {
+            tracing::warn!("settings.toml: {e}");
+        }
+    }
+
+    /// Ask GitHub for the latest release in the background. `manual`: the user
+    /// asked, so the result is reported even when there is nothing new.
+    pub fn check_for_updates(&mut self, manual: bool) {
+        if self.update_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let url = self.paths.update_url.clone();
+        let ctx = self.ctx.clone();
+        self.rt.spawn_blocking(move || {
+            let r = crate::update::fetch_latest(&url, env!("CARGO_PKG_VERSION"));
+            let _ = tx.send(r);
+            if let Some(c) = ctx.get() {
+                c.request_repaint();
+            }
+        });
+        self.update_rx = Some((rx, manual));
+    }
+
+    /// Start the daily check once, and pick up a finished check's result.
+    fn poll_updates(&mut self) {
+        if !self.update_started {
+            self.update_started = true;
+            if self.settings.check_updates
+                && crate::update::due(self.settings.last_update_check, unix_now())
+            {
+                self.check_for_updates(false);
+            }
+        }
+        let Some((rx, manual)) = &self.update_rx else {
+            return;
+        };
+        let manual = *manual;
+        let r = match rx.try_recv() {
+            Ok(r) => r,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("update check stopped".into()),
+        };
+        self.update_rx = None;
+        match r {
+            Ok(found) => {
+                self.settings.last_update_check = unix_now();
+                self.save_settings();
+                match found {
+                    Some(rel) => {
+                        if manual {
+                            self.dialogs
+                                .toast(format!("Neue Version {} verfügbar", rel.version));
+                        }
+                        self.update_available = Some(rel);
+                    }
+                    None if manual => self.dialogs.toast(format!(
+                        "Graphit ist aktuell ({})",
+                        env!("CARGO_PKG_VERSION")
+                    )),
+                    None => {}
+                }
+            }
+            Err(e) => {
+                tracing::info!("update check: {e}");
+                if manual {
+                    self.dialogs
+                        .toast(format!("Update-Prüfung fehlgeschlagen: {e}"));
+                }
+            }
         }
     }
 
@@ -358,6 +457,7 @@ impl GraphitApp {
             tracing::info!("first frame");
         }
         let _ = self.ctx.set(ctx.clone());
+        self.poll_updates();
         for t in &mut self.tabs {
             t.poll();
         }
