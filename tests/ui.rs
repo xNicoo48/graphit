@@ -94,7 +94,10 @@ fn terminal_gets_keys_after_clicking_a_session() {
     h.state_mut()
         .open_address(&format!("u@127.0.0.1:{port}"))
         .unwrap();
-    for _ in 0..100 {
+    // Generous deadlines: Windows retries a refused connection for ~2 s.
+    let deadline = || std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let until = deadline();
+    while std::time::Instant::now() < until {
         h.run_steps(1);
         if matches!(h.state().tab_status(0), Some(TabStatus::Disconnected(_))) {
             break;
@@ -110,7 +113,8 @@ fn terminal_gets_keys_after_clicking_a_session() {
     h.event(egui::Event::Text("r".into()));
     h.run_steps(1);
     let mut reconnecting = false;
-    for _ in 0..50 {
+    let until = deadline();
+    while std::time::Instant::now() < until {
         h.run_steps(1);
         let marks = h
             .state()
