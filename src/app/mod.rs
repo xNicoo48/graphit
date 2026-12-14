@@ -35,6 +35,8 @@ pub struct AppPaths {
     pub home: PathBuf,
     /// Where the update check asks for the latest release.
     pub update_url: String,
+    /// The system's language (e.g. `de-DE`), used when the setting is `auto`.
+    pub system_locale: String,
 }
 
 impl AppPaths {
@@ -49,6 +51,7 @@ impl AppPaths {
             ssh_config: home.join(".ssh").join("config"),
             home,
             update_url: crate::update::RELEASES_API.into(),
+            system_locale: crate::i18n::system_locale(),
         }
     }
 }
@@ -98,6 +101,10 @@ impl GraphitApp {
     pub fn new(paths: AppPaths, secrets: Arc<dyn SecretStore>) -> Self {
         let outcome = SessionStore::load(&paths.config_dir.join("sessions.toml"));
         let settings = Settings::load(&paths.config_dir.join("settings.toml"));
+        crate::i18n::apply(crate::i18n::resolve(
+            settings.language,
+            &paths.system_locale,
+        ));
         let ssh_hosts = load_ssh_config_from(&paths.ssh_config, &paths.home);
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)

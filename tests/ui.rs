@@ -17,6 +17,8 @@ pub fn paths(dir: &std::path::Path) -> AppPaths {
         home: dir.to_path_buf(),
         // Nothing listens here: tests never ask the real GitHub.
         update_url: "http://127.0.0.1:1/latest".into(),
+        // Fixed, so tests never depend on the machine's language.
+        system_locale: "en-US".into(),
     }
 }
 
