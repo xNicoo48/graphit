@@ -36,8 +36,18 @@ if [ "${DMG:-0}" = 1 ]; then
     rm -rf "$STAGE"
     mkdir -p "$STAGE" dist
     cp -R "$APP" "$STAGE/"
-    ln -s /Applications "$STAGE/Programme"
-    hdiutil create -volname Graphit -srcfolder "$STAGE" -ov -format UDZO \
-        "dist/Graphit-$VERSION-macos.dmg"
+    ln -s /Applications "$STAGE/Applications"
+    # hdiutil sometimes fails with "Resource busy" on CI machines: try again.
+    for attempt in 1 2 3 4 5; do
+        if hdiutil create -volname Graphit -srcfolder "$STAGE" -ov -format UDZO \
+            "dist/Graphit-$VERSION-macos.dmg"; then
+            break
+        fi
+        if [ "$attempt" = 5 ]; then
+            echo "hdiutil failed 5 times" >&2
+            exit 1
+        fi
+        sleep $((attempt * 5))
+    done
     echo "Fertig: dist/Graphit-$VERSION-macos.dmg"
 fi

@@ -97,7 +97,9 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
     }
     let plus = Rect::from_min_size(Pos2::new(x + 2.0, y + 3.0), Vec2::splat(24.0));
     let presp = ui.interact(plus, egui::Id::unique("tab_plus"), Sense::click());
-    presp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Neuer Tab"));
+    presp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, rust_i18n::t!("tabs.new"))
+    });
     if presp.hovered() {
         ui.painter().rect_filled(plus, 6.0, GRAPHIT.field);
     }
@@ -114,8 +116,9 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
     // Files panel toggle at the right end.
     let tog = Rect::from_min_size(Pos2::new(bar.max.x - 34.0, y + 3.0), Vec2::splat(24.0));
     let tresp = ui.interact(tog, egui::Id::unique("files_toggle"), Sense::click());
-    tresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Dateien ein/aus"));
-    let tresp = tresp.on_hover_text("Dateien ein/aus");
+    let toggle_label = rust_i18n::t!("tabs.toggle_files");
+    tresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &*toggle_label));
+    let tresp = tresp.on_hover_text(&*toggle_label);
     if tresp.hovered() {
         ui.painter().rect_filled(tog, 6.0, GRAPHIT.field);
     }

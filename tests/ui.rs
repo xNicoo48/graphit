@@ -62,7 +62,7 @@ fn renders_with_two_sessions() {
     h.get_by_label("pi-nas");
     h.get_by_label("Produktion");
     h.get_by_label("Homelab");
-    h.get_by_label("Neuer Tab");
+    h.get_by_label("New tab");
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn terminal_gets_keys_after_clicking_a_session() {
             .state()
             .tab_screen(0)
             .iter()
-            .filter(|l| l.contains("[Verbindung getrennt]"))
+            .filter(|l| l.contains("[Disconnected]"))
             .count();
         if marks >= 2 {
             reconnecting = true;
@@ -152,15 +152,15 @@ fn host_key_dialog_shows_fingerprint() {
         reply: tx,
     });
     h.run_steps(3);
-    h.get_by_label("Unbekannter Host");
+    h.get_by_label("Unknown host");
     assert!(
         h.query_by_label_contains("SHA256:abcdefFINGERPRINT")
             .is_some()
     );
-    h.get_by_label("Vertrauen").click();
+    h.get_by_label("Trust").click();
     h.run_steps(3);
     assert_eq!(rx.try_recv(), Ok(true));
-    assert!(h.query_by_label("Vertrauen").is_none(), "dialog stays open");
+    assert!(h.query_by_label("Trust").is_none(), "dialog stays open");
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn passphrase_dialog_returns_secret_and_remember() {
         reply: tx,
     });
     h.run_steps(3);
-    h.get_by_label("Merken").click();
+    h.get_by_label("Remember").click();
     h.run_steps(1);
     h.event(egui::Event::Text("hunter2".into()));
     h.run_steps(1);
@@ -225,7 +225,7 @@ fn files_panel_browses_hides_dotfiles_and_uploads_drops() {
     };
     let mut h = harness(d.path());
     h.state_mut().open_session(&session);
-    wait(&mut h, "path field", |h| h.query_by_label("Pfad").is_some());
+    wait(&mut h, "path field", |h| h.query_by_label("Path").is_some());
 
     let lines = |h: &Harness<'static, GraphitApp>| {
         h.state()
@@ -238,7 +238,7 @@ fn files_panel_browses_hides_dotfiles_and_uploads_drops() {
     std::thread::sleep(std::time::Duration::from_millis(300));
     h.run_steps(2);
     let before = lines(&h);
-    h.get_by_label("Pfad").click();
+    h.get_by_label("Path").click();
     h.run_steps(1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     h.event(egui::Event::Text(remote.display().to_string()));
@@ -260,7 +260,7 @@ fn files_panel_browses_hides_dotfiles_and_uploads_drops() {
         h.state().tab_screen(0)
     );
 
-    h.get_by_label("Versteckte Dateien").click();
+    h.get_by_label("Hidden files").click();
     wait(&mut h, ".secret listed", |h| {
         h.query_by_label(".secret").is_some()
     });
@@ -316,19 +316,19 @@ fn changed_host_key_blocks_with_hint_and_no_bypass() {
         .open_address(&format!("{}@127.0.0.1:{}", sshd.user, sshd.port))
         .unwrap();
     wait(&mut h, "warning", |h| {
-        h.query_by_label("Achtung: Host-Key hat sich geändert")
+        h.query_by_label("Warning: the host key has changed")
             .is_some()
     });
     let hint = format!("ssh-keygen -R \"[127.0.0.1]:{}\"", sshd.port);
     h.get_by_label(&hint);
-    assert!(h.query_by_label("Vertrauen").is_none());
+    assert!(h.query_by_label("Trust").is_none());
     let before = std::fs::read_to_string(&p.known_hosts).unwrap();
     // R reconnects, but is blocked again: the stored key is never replaced.
     h.event(egui::Event::Text("r".into()));
     h.run_steps(20);
     std::thread::sleep(std::time::Duration::from_millis(500));
     h.run_steps(5);
-    h.get_by_label("Achtung: Host-Key hat sich geändert");
+    h.get_by_label("Warning: the host key has changed");
     assert_eq!(std::fs::read_to_string(&p.known_hosts).unwrap(), before);
 }
 
@@ -353,7 +353,7 @@ fn layout_roundtrip() {
         "row width {row}, base {base}"
     );
     assert!(
-        h2.query_by_label("Dateien").is_none(),
+        h2.query_by_label("Files").is_none(),
         "files panel still shown"
     );
 }
@@ -406,10 +406,10 @@ fn ssh_config_group_listed_read_only() {
     h.get_by_label("SSH-Config");
     h.get_by_label("lab").click_secondary();
     h.run_steps(3);
-    h.get_by_label("Verbinden");
-    assert!(h.query_by_label("Bearbeiten").is_none());
-    assert!(h.query_by_label("Duplizieren").is_none());
-    assert!(h.query_by_label("Löschen").is_none());
+    h.get_by_label("Connect");
+    assert!(h.query_by_label("Edit").is_none());
+    assert!(h.query_by_label("Duplicate").is_none());
+    assert!(h.query_by_label("Delete").is_none());
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -492,7 +492,7 @@ fn remaining_tab_gets_keys_after_closing_the_active_one() {
         h.state()
             .tab_screen(i)
             .iter()
-            .filter(|l| l.contains("[Verbindung getrennt]"))
+            .filter(|l| l.contains("[Disconnected]"))
             .count()
     };
     wait(&mut h, "both disconnected", |h| {
@@ -537,7 +537,7 @@ fn update_notice_appears_and_the_check_is_remembered() {
     p.update_url = srv.url.clone();
     let mut h = harness_with(p);
     wait(&mut h, "update notice", |h| {
-        h.query_by_label("Update 9.9.9 verfügbar").is_some()
+        h.query_by_label("Update 9.9.9 available").is_some()
     });
     assert_eq!(srv.hits(), 1);
     let last = h.state().settings().last_update_check;
@@ -570,7 +570,7 @@ fn no_automatic_check_when_not_due_or_switched_off() {
             h.run_steps(1);
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert!(h.query_by_label("Update 9.9.9 verfügbar").is_none());
+        assert!(h.query_by_label("Update 9.9.9 available").is_none());
     }
     assert_eq!(srv.hits(), 0);
 }
@@ -593,10 +593,10 @@ fn manual_check_from_the_palette_reports_up_to_date() {
     let mut h = harness_with(p);
     h.state_mut().open_palette();
     h.run_steps(2);
-    h.event(egui::Event::Text("updates suchen".into()));
+    h.event(egui::Event::Text("check for".into()));
     h.run_steps(6);
-    h.get_by_label("Nach Updates suchen").click();
-    let msg = format!("Graphit ist aktuell ({})", env!("CARGO_PKG_VERSION"));
+    h.get_by_label("Check for updates").click();
+    let msg = format!("Graphit is up to date ({})", env!("CARGO_PKG_VERSION"));
     wait(&mut h, "up-to-date toast", |h| {
         h.query_by_label(&msg).is_some()
     });
@@ -613,8 +613,7 @@ fn palette_switches_the_automatic_check_off() {
     h.event(egui::Event::Text("update".into()));
     // The palette re-centres over a few frames as rows appear; click once it is still.
     h.run_steps(6);
-    h.get_by_label("Automatische Update-Prüfung ausschalten")
-        .click();
+    h.get_by_label("Turn off automatic update check").click();
     h.run_steps(2);
     assert!(!h.state().settings().check_updates);
     assert!(h.state().tab_status(0).is_none(), "clicked the wrong row");

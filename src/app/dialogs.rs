@@ -1,5 +1,6 @@
 //! Prompts from connection tasks (host key, password, passphrase,
 //! keyboard-interactive) and short-lived toasts.
+use rust_i18n::t;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -71,15 +72,15 @@ impl Dialogs {
                     } => host_key(ui, hop, key_type, fingerprint),
                     PromptRequest::Password { hop, .. } => secret(
                         ui,
-                        "Passwort",
-                        &format!("Passwort für {hop}"),
+                        &t!("dialogs.password"),
+                        &t!("dialogs.password_for", hop = hop),
                         fields,
                         remember,
                     ),
                     PromptRequest::Passphrase { key_path, .. } => secret(
                         ui,
-                        "Passphrase",
-                        &format!("Passphrase für {}", key_path.display()),
+                        &t!("dialogs.passphrase"),
+                        &t!("dialogs.passphrase_for", path = key_path.display()),
                         fields,
                         remember,
                     ),
@@ -179,16 +180,10 @@ fn accent_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
 }
 
 fn host_key(ui: &mut egui::Ui, hop: &str, key_type: &str, fingerprint: &str) -> Option<Answer> {
-    title(ui, "Unbekannter Host");
-    ui.label(
-        RichText::new(format!(
-            "Die Echtheit von {hop} kann nicht bestätigt werden. Vertraue dem Host nur, \
-             wenn der Fingerabdruck mit dem des Servers übereinstimmt."
-        ))
-        .color(GRAPHIT.mute),
-    );
+    title(ui, &t!("hostkey.unknown_title"));
+    ui.label(RichText::new(t!("hostkey.unknown_explain", hop = hop)).color(GRAPHIT.mute));
     ui.add_space(10.0);
-    ui.label(RichText::new(format!("{key_type}-Schlüssel")).color(GRAPHIT.ink));
+    ui.label(RichText::new(t!("hostkey.key_type", kind = key_type)).color(GRAPHIT.ink));
     ui.label(
         RichText::new(fingerprint)
             .family(egui::FontFamily::Name(theme::MONO_FONT.into()))
@@ -197,10 +192,10 @@ fn host_key(ui: &mut egui::Ui, hop: &str, key_type: &str, fingerprint: &str) -> 
     ui.add_space(14.0);
     let mut a = None;
     ui.horizontal(|ui| {
-        if accent_button(ui, "Vertrauen").clicked() {
+        if accent_button(ui, &t!("hostkey.trust")).clicked() {
             a = Some(Answer::Ok);
         }
-        if ui.button("Abbrechen").clicked() {
+        if ui.button(t!("common.cancel")).clicked() {
             a = Some(Answer::Cancel);
         }
     });
@@ -242,7 +237,7 @@ fn ok_cancel(ui: &mut egui::Ui) -> Option<Answer> {
         if accent_button(ui, "OK").clicked() {
             a = Some(Answer::Ok);
         }
-        if ui.button("Abbrechen").clicked() {
+        if ui.button(t!("common.cancel")).clicked() {
             a = Some(Answer::Cancel);
         }
     });
@@ -265,8 +260,8 @@ fn secret(
 ) -> Option<Answer> {
     title(ui, heading);
     fields_ui(ui, &[(label.to_owned(), false)], fields);
-    ui.checkbox(remember, "Merken")
-        .on_hover_text("Im Schlüsselbund des Systems speichern");
+    ui.checkbox(remember, t!("dialogs.remember"))
+        .on_hover_text(t!("dialogs.remember_hint"));
     ok_cancel(ui)
 }
 
@@ -278,14 +273,12 @@ fn keyboard_interactive(
     prompts: &[(String, bool)],
     fields: &mut [String],
 ) -> Option<Answer> {
-    title(
-        ui,
-        if name.trim().is_empty() {
-            "Anmeldung"
-        } else {
-            name.trim()
-        },
-    );
+    let heading = if name.trim().is_empty() {
+        t!("dialogs.login").into_owned()
+    } else {
+        name.trim().to_owned()
+    };
+    title(ui, &heading);
     ui.label(RichText::new(hop).color(GRAPHIT.mute));
     if !instructions.trim().is_empty() {
         ui.label(RichText::new(instructions.trim()).color(GRAPHIT.ink));

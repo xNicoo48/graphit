@@ -88,9 +88,9 @@ impl SessionStore {
             Ok(t) => t,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return empty(None),
             Err(e) => {
-                return empty(Some(format!(
-                    "sessions.toml konnte nicht gelesen werden: {e}"
-                )));
+                return empty(Some(
+                    rust_i18n::t!("sessions.read_failed", error = e).into_owned(),
+                ));
             }
         };
         match toml::from_str::<FileFormat>(&text) {
@@ -111,14 +111,10 @@ impl SessionStore {
                 let backup = PathBuf::from(backup);
                 let moved = std::fs::rename(path, &backup).is_ok();
                 let msg = if moved {
-                    format!(
-                        "sessions.toml war fehlerhaft und wurde nach {} verschoben (broken): {e}",
-                        backup.display()
-                    )
+                    rust_i18n::t!("sessions.broken_moved", path = backup.display(), error = e)
+                        .into_owned()
                 } else {
-                    format!(
-                        "sessions.toml ist fehlerhaft (broken) und konnte nicht gesichert werden: {e}"
-                    )
+                    rust_i18n::t!("sessions.broken_kept", error = e).into_owned()
                 };
                 empty(Some(msg))
             }
@@ -155,7 +151,7 @@ impl SessionStore {
     pub fn duplicate(&mut self, id: Uuid) -> Option<Uuid> {
         let mut copy = self.get(id)?.clone();
         copy.id = Uuid::new_v4();
-        copy.name.push_str(" (Kopie)");
+        copy.name.push_str(&rust_i18n::t!("sessions.copy_suffix"));
         let new_id = copy.id;
         self.sessions.push(copy);
         Some(new_id)
@@ -165,12 +161,12 @@ impl SessionStore {
         self.sessions.iter().find(|s| s.id == id)
     }
 
-    /// Sorted unique group names; the empty group is called "Allgemein".
+    /// Sorted unique group names; the empty group is called "General".
     pub fn groups(&self) -> Vec<String> {
         let mut g: Vec<String> = self
             .sessions
             .iter()
-            .map(|s| display_group(&s.group).to_owned())
+            .map(|s| display_group(&s.group).into_owned())
             .collect();
         g.sort();
         g.dedup();
@@ -178,12 +174,12 @@ impl SessionStore {
     }
 }
 
-/// Name under which a group is shown.
-pub fn display_group(group: &str) -> &str {
+/// Name under which a group is shown (the empty group: "General").
+pub fn display_group(group: &str) -> std::borrow::Cow<'_, str> {
     if group.trim().is_empty() {
-        "Allgemein"
+        rust_i18n::t!("sessions.general")
     } else {
-        group
+        group.into()
     }
 }
 
@@ -290,7 +286,7 @@ mod tests {
         let id = store.duplicate(a.id).unwrap();
         let d = store.get(id).unwrap();
         assert_ne!(d.id, a.id);
-        assert_eq!(d.name, "web-01 (Kopie)");
+        assert_eq!(d.name, "web-01 (copy)");
         assert_eq!(
             Session {
                 id: a.id,
@@ -324,7 +320,7 @@ mod tests {
             s.group = g.into();
             store.upsert(s);
         }
-        assert_eq!(store.groups(), vec!["Allgemein", "Homelab", "Kunden"]);
+        assert_eq!(store.groups(), vec!["General", "Homelab", "Kunden"]);
     }
 
     #[test]

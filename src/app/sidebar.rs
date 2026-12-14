@@ -4,6 +4,8 @@ use egui::{
 };
 use uuid::Uuid;
 
+use rust_i18n::t;
+
 use super::{GraphitApp, hex_color};
 use crate::config::sessions::display_group;
 use crate::config::{JumpRef, SESSION_COLORS, Session, initials};
@@ -74,9 +76,9 @@ fn blank_session(group: &str) -> Session {
 
 pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
     let hint = if cfg!(target_os = "macos") {
-        "Sessions suchen …  ⌘K"
+        format!("{}  ⌘K", t!("sidebar.search"))
     } else {
-        "Sessions suchen …"
+        t!("sidebar.search").into_owned()
     };
     let row = Vec2::new(ui.available_width(), 26.0);
     ui.allocate_ui_with_layout(
@@ -85,7 +87,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
         |ui| {
             let plus = ui
                 .add(egui::Button::new(RichText::new("+").size(16.0)).min_size(Vec2::splat(26.0)));
-            if plus.on_hover_text("Neue Session").clicked() {
+            if plus.on_hover_text(t!("sidebar.new_session")).clicked() {
                 app.side.editor = Some(Editor::new(blank_session(""), true));
             }
             let w = ui.available_width().max(40.0);
@@ -101,7 +103,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
     let shown = filter_sessions(&all, &app.side.search);
     let mut groups: Vec<String> = shown
         .iter()
-        .map(|s| display_group(&s.group).to_owned())
+        .map(|s| display_group(&s.group).into_owned())
         .collect();
     groups.sort_by_key(|g| (g == "SSH-Config", g.to_lowercase()));
     groups.dedup();
@@ -115,9 +117,9 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
             if shown.is_empty() {
                 ui.add_space(20.0);
                 let msg = if all.is_empty() {
-                    "Noch keine Sessions.\nMit + anlegen."
+                    t!("sidebar.empty")
                 } else {
-                    "Keine Treffer"
+                    t!("common.no_matches")
                 };
                 ui.label(RichText::new(msg).color(GRAPHIT.mute));
             }
@@ -138,7 +140,10 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
                 if collapsed {
                     continue;
                 }
-                for s in shown.iter().filter(|s| display_group(&s.group) == g) {
+                for s in shown
+                    .iter()
+                    .filter(|s| display_group(&s.group) == g.as_str())
+                {
                     let readonly = app.is_ssh_config(s.id);
                     let selected = app.side.selected == Some(s.id);
                     let r = session_row(ui, s, selected);
@@ -149,21 +154,21 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
                         open = Some((*s).clone());
                     }
                     r.context_menu(|ui| {
-                        if ui.button("Verbinden").clicked() {
+                        if ui.button(t!("common.connect")).clicked() {
                             open = Some((*s).clone());
                             ui.close();
                         }
                         if !readonly {
-                            if ui.button("Bearbeiten").clicked() {
+                            if ui.button(t!("common.edit")).clicked() {
                                 edit = Some((*s).clone());
                                 ui.close();
                             }
-                            if ui.button("Duplizieren").clicked() {
+                            if ui.button(t!("common.duplicate")).clicked() {
                                 dup = Some(s.id);
                                 ui.close();
                             }
                             if ui
-                                .button(RichText::new("Löschen").color(theme::DANGER))
+                                .button(RichText::new(t!("common.delete")).color(theme::DANGER))
                                 .clicked()
                             {
                                 app.side.confirm_delete = Some(s.id);
@@ -303,13 +308,15 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
         egui::Modal::new(egui::Id::unique("confirm_delete"))
             .frame(modal_frame())
             .show(ctx, |ui| {
-                ui.label(RichText::new(format!("Session „{name}“ löschen?")).size(16.0));
+                ui.label(RichText::new(t!("sidebar.delete_confirm", name = name)).size(16.0));
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     if ui
                         .add(
-                            egui::Button::new(RichText::new("Löschen").color(Color32::WHITE))
-                                .fill(theme::DANGER),
+                            egui::Button::new(
+                                RichText::new(t!("common.delete")).color(Color32::WHITE),
+                            )
+                            .fill(theme::DANGER),
                         )
                         .clicked()
                     {
@@ -317,7 +324,7 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
                         app.save_store();
                         close = true;
                     }
-                    if ui.button("Abbrechen").clicked()
+                    if ui.button(t!("common.cancel")).clicked()
                         || ui.input(|i| i.key_pressed(egui::Key::Escape))
                     {
                         close = true;
@@ -341,9 +348,9 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
             ui.set_width(420.0);
             ui.label(
                 RichText::new(if ed.is_new {
-                    "Neue Session"
+                    t!("editor.title_new")
                 } else {
-                    "Session bearbeiten"
+                    t!("editor.title_edit")
                 })
                 .size(18.0),
             );
@@ -352,15 +359,15 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
                 .num_columns(2)
                 .spacing([12.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label("Name");
+                    ui.label(t!("editor.name"));
                     ui.add(egui::TextEdit::singleline(&mut ed.session.name).desired_width(280.0));
                     ui.end_row();
-                    ui.label("Gruppe");
+                    ui.label(t!("editor.group"));
                     ui.horizontal(|ui| {
                         ui.add(
                             egui::TextEdit::singleline(&mut ed.session.group)
                                 .desired_width(200.0)
-                                .hint_text("Allgemein"),
+                                .hint_text(t!("sessions.general")),
                         );
                         egui::ComboBox::from_id_salt("group_pick")
                             .selected_text("▾")
@@ -368,7 +375,7 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
                             .show_ui(ui, |ui| {
                                 for g in &groups {
                                     if ui.selectable_label(false, g).clicked() {
-                                        ed.session.group = if g == "Allgemein" {
+                                        ed.session.group = if *g == display_group("") {
                                             String::new()
                                         } else {
                                             g.clone()
@@ -378,31 +385,31 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
                             });
                     });
                     ui.end_row();
-                    ui.label("Host");
+                    ui.label(t!("editor.host"));
                     ui.add(
                         egui::TextEdit::singleline(&mut ed.session.host)
                             .desired_width(280.0)
                             .hint_text("server.example.com"),
                     );
                     ui.end_row();
-                    ui.label("Port");
+                    ui.label(t!("editor.port"));
                     ui.add(egui::TextEdit::singleline(&mut ed.port).desired_width(80.0));
                     ui.end_row();
-                    ui.label("Benutzer");
+                    ui.label(t!("editor.user"));
                     ui.add(
                         egui::TextEdit::singleline(&mut ed.session.user)
                             .desired_width(280.0)
                             .hint_text(crate::ssh::target::local_user()),
                     );
                     ui.end_row();
-                    ui.label("Schlüssel");
+                    ui.label(t!("editor.key"));
                     ui.horizontal(|ui| {
                         ui.add(
                             egui::TextEdit::singleline(&mut ed.key)
                                 .desired_width(200.0)
-                                .hint_text("automatisch"),
+                                .hint_text(t!("editor.key_auto")),
                         );
-                        if ui.button("Wählen …").clicked() {
+                        if ui.button(t!("editor.choose")).clicked() {
                             let start =
                                 directories::BaseDirs::new().map(|d| d.home_dir().join(".ssh"));
                             let mut dlg = rfd::FileDialog::new();
@@ -415,7 +422,7 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
                         }
                     });
                     ui.end_row();
-                    ui.label("Farbe");
+                    ui.label(t!("editor.color"));
                     ui.horizontal(|ui| {
                         for c in SESSION_COLORS {
                             let (r, resp) =
@@ -435,7 +442,7 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
                         }
                     });
                     ui.end_row();
-                    ui.label("Über");
+                    ui.label(t!("editor.via"));
                     ui.vertical(|ui| {
                         let mut remove = None;
                         let mut swap = None;
@@ -446,8 +453,10 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
                                     JumpRef::Session(id) => sessions
                                         .iter()
                                         .find(|s| s.id == *id)
-                                        .map(|s| format!("Session: {}", s.name))
-                                        .unwrap_or_else(|| "Session (gelöscht)".into()),
+                                        .map(|s| {
+                                            t!("editor.jump_session", name = s.name).into_owned()
+                                        })
+                                        .unwrap_or_else(|| t!("editor.jump_deleted").into_owned()),
                                     JumpRef::Address(a) => a.clone(),
                                 };
                                 ui.label(format!("{}. {text}", i + 1));
@@ -474,7 +483,9 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
                                     .desired_width(150.0)
                                     .hint_text("user@bastion:22"),
                             );
-                            if ui.button("+ Adresse").clicked() && !ed.new_jump.trim().is_empty() {
+                            if ui.button(t!("editor.add_address")).clicked()
+                                && !ed.new_jump.trim().is_empty()
+                            {
                                 match parse_address(&ed.new_jump, "x") {
                                     Ok(_) => {
                                         ed.session
@@ -505,7 +516,7 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 let save = ui.add(
-                    egui::Button::new(RichText::new("Speichern").color(ON_ACCENT))
+                    egui::Button::new(RichText::new(t!("common.save")).color(ON_ACCENT))
                         .fill(GRAPHIT.accent),
                 );
                 if save.clicked() {
@@ -518,7 +529,7 @@ pub fn dialogs(app: &mut GraphitApp, ctx: &egui::Context) {
                         Err(e) => ed.error = Some(e),
                     }
                 }
-                if ui.button("Abbrechen").clicked()
+                if ui.button(t!("common.cancel")).clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape))
                 {
                     keep = false;
@@ -539,10 +550,10 @@ fn validate(ed: &mut Editor) -> Result<(), String> {
     s.user = s.user.trim().to_owned();
     s.group = s.group.trim().to_owned();
     if s.host.is_empty() {
-        return Err("Host fehlt".into());
+        return Err(t!("editor.err_host_missing").into());
     }
     if s.host.contains(char::is_whitespace) {
-        return Err("Host darf keine Leerzeichen enthalten".into());
+        return Err(t!("editor.err_host_space").into());
     }
     s.port = ed
         .port
@@ -550,7 +561,7 @@ fn validate(ed: &mut Editor) -> Result<(), String> {
         .parse::<u16>()
         .ok()
         .filter(|p| *p > 0)
-        .ok_or("Port muss zwischen 1 und 65535 liegen")?;
+        .ok_or_else(|| t!("editor.err_port").into_owned())?;
     if s.name.is_empty() {
         s.name = s.host.clone();
     }

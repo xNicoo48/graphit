@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use egui::{Color32, CornerRadius, Frame, Margin};
+use rust_i18n::t;
 use uuid::Uuid;
 
 pub use sidebar::filter_sessions;
@@ -99,12 +100,13 @@ fn unix_now() -> u64 {
 
 impl GraphitApp {
     pub fn new(paths: AppPaths, secrets: Arc<dyn SecretStore>) -> Self {
-        let outcome = SessionStore::load(&paths.config_dir.join("sessions.toml"));
         let settings = Settings::load(&paths.config_dir.join("settings.toml"));
         crate::i18n::apply(crate::i18n::resolve(
             settings.language,
             &paths.system_locale,
         ));
+        // Language first: loading the sessions may already produce a notice.
+        let outcome = SessionStore::load(&paths.config_dir.join("sessions.toml"));
         let ssh_hosts = load_ssh_config_from(&paths.ssh_config, &paths.home);
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -198,14 +200,13 @@ impl GraphitApp {
                     Some(rel) => {
                         if manual {
                             self.dialogs
-                                .toast(format!("Neue Version {} verfügbar", rel.version));
+                                .toast(t!("update.found", version = rel.version).into_owned());
                         }
                         self.update_available = Some(rel);
                     }
-                    None if manual => self.dialogs.toast(format!(
-                        "Graphit ist aktuell ({})",
-                        env!("CARGO_PKG_VERSION")
-                    )),
+                    None if manual => self.dialogs.toast(
+                        t!("update.current", version = env!("CARGO_PKG_VERSION")).into_owned(),
+                    ),
                     None => {}
                 }
             }
@@ -213,13 +214,13 @@ impl GraphitApp {
                 tracing::info!("update check: {e}");
                 if manual {
                     self.dialogs
-                        .toast(format!("Update-Prüfung fehlgeschlagen: {e}"));
+                        .toast(t!("update.failed", error = e).into_owned());
                 }
             }
         }
     }
 
-    /// Open the quick-connect palette (⌘K / Strg+Shift+K).
+    /// Open the quick-connect palette (⌘K / Ctrl+Shift+K).
     pub fn open_palette(&mut self) {
         self.palette_open = true;
     }
@@ -381,7 +382,7 @@ impl GraphitApp {
 
     pub(crate) fn save_store(&mut self) {
         if let Err(e) = self.store.save() {
-            self.notice = Some(format!("Sessions konnten nicht gespeichert werden: {e}"));
+            self.notice = Some(t!("app.save_failed", error = e).into_owned());
         }
     }
 
@@ -571,14 +572,9 @@ impl GraphitApp {
                 let key = if cfg!(target_os = "macos") {
                     "⌘K"
                 } else {
-                    "Strg+Shift+K"
+                    "Ctrl+Shift+K"
                 };
-                ui.label(
-                    egui::RichText::new(format!(
-                        "Doppelklick auf eine Session oder {key} für eine Schnellverbindung"
-                    ))
-                    .color(GRAPHIT.mute),
-                );
+                ui.label(egui::RichText::new(t!("app.empty_hint", key = key)).color(GRAPHIT.mute));
             });
             return;
         };
@@ -615,12 +611,11 @@ impl GraphitApp {
                 TabStatus::Disconnected(r) => r.clone(),
                 _ => String::new(),
             };
-            let blocked = reason.contains("Host-Key") && reason.contains("geändert");
-            if blocked {
+            if let Some(hop) = &tab.host_key_changed {
                 let hint = tab
                     .hops
                     .iter()
-                    .find(|h| reason.contains(&h.label))
+                    .find(|h| h.label == *hop)
                     .map(|h| keygen_hint(&h.host, h.port));
                 let known_hosts = self.paths.known_hosts.display().to_string();
                 host_key_changed(ui, rect, &reason, &known_hosts, hint.as_deref());
@@ -629,7 +624,7 @@ impl GraphitApp {
                 ui.painter().text(
                     bar.left_center() + egui::vec2(14.0, 0.0),
                     egui::Align2::LEFT_CENTER,
-                    format!("Getrennt – Neu verbinden (R)   ·   {reason}"),
+                    t!("app.disconnected_bar", reason = reason),
                     egui::FontId::proportional(13.0),
                     GRAPHIT.ink,
                 );
@@ -695,20 +690,14 @@ fn host_key_changed(
             .show(ui, |ui| {
                 ui.set_width(w - 36.0);
                 ui.label(
-                    egui::RichText::new("Achtung: Host-Key hat sich geändert")
+                    egui::RichText::new(t!("hostkey.title"))
                         .size(16.0)
                         .family(egui::FontFamily::Name(theme::UI_FONT_BOLD.into()))
                         .color(theme::DANGER),
                 );
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new(reason).color(GRAPHIT.ink));
-                ui.label(
-                    egui::RichText::new(
-                        "Das kann ein Angriff sein (Man-in-the-Middle) oder ein neu \
-                         installierter Server. Prüfe den Schlüssel, bevor du den alten Eintrag entfernst.",
-                    )
-                    .color(GRAPHIT.mute),
-                );
+                ui.label(egui::RichText::new(t!("hostkey.explain")).color(GRAPHIT.mute));
                 ui.add_space(6.0);
                 ui.label(
                     egui::RichText::new(known_hosts)
@@ -722,7 +711,7 @@ fn host_key_changed(
                             .color(GRAPHIT.ink),
                     );
                 }
-                ui.label(egui::RichText::new("Danach mit R neu verbinden.").color(GRAPHIT.mute));
+                ui.label(egui::RichText::new(t!("hostkey.then_reconnect")).color(GRAPHIT.mute));
             });
     });
 }

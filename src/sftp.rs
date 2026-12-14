@@ -127,8 +127,13 @@ pub fn parent_remote(dir: &str) -> String {
     }
 }
 
-/// German size formatting with 1024 steps: `812 B`, `1,2 KB`, `48 MB`.
+/// Size with 1024 steps in the current language: `812 B`, `1.2 KB` / `1,2 KB`, `48 MB`.
 pub fn format_size(n: u64) -> String {
+    format_size_in(n, &crate::i18n::current())
+}
+
+/// [`format_size`] for language `lang` (`de`: decimal comma).
+pub fn format_size_in(n: u64, lang: &str) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     if n < 1024 {
         return format!("{n} B");
@@ -144,7 +149,8 @@ pub fn format_size(n: u64) -> String {
     } else {
         format!("{v:.0}")
     };
-    format!("{} {}", s.replace('.', ","), UNITS[u])
+    let s = if lang == "de" { s.replace('.', ",") } else { s };
+    format!("{s} {}", UNITS[u])
 }
 
 struct Inner {
@@ -189,7 +195,11 @@ impl SftpHandle {
         .await;
         let session = match session {
             Ok(s) => Arc::new(s),
-            Err(e) => return emit.send(SftpEvent::Error(format!("SFTP nicht verfügbar: {e}"))),
+            Err(e) => {
+                return emit.send(SftpEvent::Error(
+                    rust_i18n::t!("sftp.unavailable", error = e).into_owned(),
+                ));
+            }
         };
         match session.canonicalize(".").await {
             Ok(home) => emit.send(SftpEvent::Ready {
@@ -219,7 +229,9 @@ impl SftpHandle {
                 events: self.0.events.clone(),
                 repaint: self.0.repaint.clone(),
             }
-            .send(SftpEvent::Error("Keine Verbindung".into())),
+            .send(SftpEvent::Error(
+                rust_i18n::t!("sftp.no_connection").into_owned(),
+            )),
         }
     }
 
@@ -372,7 +384,9 @@ impl Progress<'_> {
     }
 }
 
-const CANCELLED: &str = "Abgebrochen";
+/// Error text of a transfer the user cancelled. A fixed marker, not shown as is:
+/// the file panel recognises it in any language and shows "Cancelled".
+pub const CANCELLED: &str = "cancelled";
 
 async fn upload(
     s: &SftpSession,

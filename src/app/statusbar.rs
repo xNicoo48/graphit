@@ -1,5 +1,6 @@
 //! Bottom status line.
 use egui::RichText;
+use rust_i18n::t;
 
 use super::GraphitApp;
 use super::tabbar::status_color;
@@ -12,7 +13,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = 16.0;
         let small = |t: String| RichText::new(t).size(11.5).color(GRAPHIT.mute);
         let Some(tab) = app.tabs.get(app.active) else {
-            ui.label(small("Nicht verbunden".into()));
+            ui.label(small(t!("status.not_connected").into_owned()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(12.0);
                 update_link(app, ui);
@@ -20,9 +21,9 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
             return;
         };
         let state = match &tab.status {
-            TabStatus::Connected => "● Verbunden",
-            TabStatus::Connecting => "● Verbinde …",
-            TabStatus::Disconnected(_) => "● Getrennt",
+            TabStatus::Connected => t!("status.connected"),
+            TabStatus::Connecting => t!("status.connecting"),
+            TabStatus::Disconnected(_) => t!("status.disconnected"),
         };
         ui.label(
             RichText::new(state)
@@ -32,7 +33,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
         if let Some(info) = &tab.info {
             ui.label(small(format!("SSH-2 · {}", info.key_type)));
             if info.hops > 1 {
-                ui.label(small(format!("über {} Sprünge", info.hops - 1)));
+                ui.label(small(t!("status.hops", count = info.hops - 1).into_owned()));
             }
         }
         if let Some(l) = tab.latency {
@@ -57,13 +58,13 @@ fn update_link(app: &GraphitApp, ui: &mut egui::Ui) {
     let r = ui
         .add(
             egui::Button::new(
-                RichText::new(format!("Update {} verfügbar", rel.version))
+                RichText::new(t!("status.update", version = rel.version))
                     .size(11.5)
                     .color(GRAPHIT.accent),
             )
             .frame(false),
         )
-        .on_hover_text("Release-Seite im Browser öffnen");
+        .on_hover_text(t!("status.update_hint"));
     if r.clicked() {
         ui.ctx().open_url(egui::OpenUrl::new_tab(rel.url.clone()));
     }

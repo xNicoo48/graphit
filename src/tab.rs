@@ -7,7 +7,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::sftp::SftpHandle;
-use crate::ssh::connect::{ConnInfo, ConnectCtx, Connection, connect_chain};
+use crate::ssh::connect::{ConnInfo, ConnectCtx, ConnectError, Connection, connect_chain};
 use crate::ssh::target::HopSpec;
 use crate::term::{EventProxy, SharedTerm, TermEvent, TermSize, TermState};
 
@@ -33,6 +33,8 @@ pub enum TabEvent {
     Latency(Duration),
     Title(String),
     Bell,
+    /// The last connect failed because this hop's host key changed.
+    HostKeyChanged(String),
 }
 
 pub type Repaint = Arc<dyn Fn() + Send + Sync>;
@@ -50,6 +52,9 @@ pub struct Tab {
     pub latency: Option<Duration>,
     pub remote_title: Option<String>,
     pub bell: bool,
+    /// Set when the last connect was blocked by a changed host key of this hop
+    /// (independent of the language of the error text).
+    pub host_key_changed: Option<String>,
     pub cmd: mpsc::UnboundedSender<TabCmd>,
     pub events: std::sync::mpsc::Receiver<TabEvent>,
     pub sftp: SftpHandle,
@@ -57,7 +62,13 @@ pub struct Tab {
 
 static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-const DISCONNECT_MARK: &str = "\r\n\x1b[90m[Verbindung getrennt]\x1b[0m\r\n";
+/// Grey line written into the terminal when the connection ends.
+fn disconnect_mark() -> String {
+    format!(
+        "\r\n\x1b[90m[{}]\x1b[0m\r\n",
+        rust_i18n::t!("tab.disconnected_mark")
+    )
+}
 
 /// Create a tab and start connecting immediately.
 pub fn spawn_tab(
@@ -99,6 +110,7 @@ pub fn spawn_tab(
         latency: None,
         remote_title: None,
         bell: false,
+        host_key_changed: None,
         cmd: cmd_tx,
         events: ev_rx,
         sftp,
@@ -114,12 +126,16 @@ impl Tab {
                     if s != TabStatus::Connected {
                         self.latency = None;
                     }
+                    if s == TabStatus::Connecting {
+                        self.host_key_changed = None;
+                    }
                     self.status = s;
                 }
                 TabEvent::Info(i) => self.info = Some(i),
                 TabEvent::Latency(l) => self.latency = Some(l),
                 TabEvent::Title(t) => self.remote_title = Some(t),
                 TabEvent::Bell => self.bell = true,
+                TabEvent::HostKeyChanged(hop) => self.host_key_changed = Some(hop),
             }
         }
     }
@@ -198,7 +214,12 @@ impl TabTask {
         loop {
             self.emit(TabEvent::Status(TabStatus::Connecting));
             let reason = match connect_chain(&self.hops, &self.ctx).await {
-                Err(e) => e.to_string(),
+                Err(e) => {
+                    if let ConnectError::HostKeyChanged { hop, .. } = &e {
+                        self.emit(TabEvent::HostKeyChanged(hop.clone()));
+                    }
+                    e.to_string()
+                }
                 Ok(conn) => {
                     let end = self.session(conn, &mut cmds, proxy.clone()).await;
                     self.sftp.detach();
@@ -208,7 +229,7 @@ impl TabTask {
                     }
                 }
             };
-            self.feed(DISCONNECT_MARK.as_bytes());
+            self.feed(disconnect_mark().as_bytes());
             self.emit(TabEvent::Status(TabStatus::Disconnected(reason)));
             // Wait for the user to reconnect or close the tab.
             loop {
@@ -308,7 +329,7 @@ impl TabTask {
                         tracing::debug!("exit status {exit_status}");
                     }
                     Some(ChannelMsg::Eof) | Some(ChannelMsg::Close) | None => {
-                        break "Sitzung beendet".to_owned();
+                        break rust_i18n::t!("tab.session_ended").into_owned();
                     }
                     Some(_) => {}
                 }
@@ -322,7 +343,7 @@ impl TabTask {
         let end = loop {
             tokio::select! {
                 r = &mut reader => {
-                    break End::Lost(r.unwrap_or_else(|_| "Interner Fehler".into()));
+                    break End::Lost(r.unwrap_or_else(|_| rust_i18n::t!("tab.internal_error").into_owned()));
                 }
                 c = cmds.recv() => match c {
                     None | Some(TabCmd::Close) => break End::Closed,

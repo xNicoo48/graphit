@@ -34,17 +34,27 @@ impl HopSpec {
     }
 }
 
-#[derive(Debug, thiserror::Error, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum ResolveError {
-    #[error("Ungültige Adresse: {0}")]
     BadAddress(String),
-    #[error("Unbekannte Session in Sprung-Kette")]
     UnknownSession(Uuid),
-    #[error("Sprung-Kette enthält eine Schleife")]
     Cycle,
-    #[error("ProxyCommand wird nicht unterstützt")]
     ProxyCommand,
 }
+
+impl std::fmt::Display for ResolveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use rust_i18n::t;
+        f.write_str(&match self {
+            Self::BadAddress(a) => t!("resolve.bad_address", address = a),
+            Self::UnknownSession(_) => t!("resolve.unknown_session"),
+            Self::Cycle => t!("resolve.cycle"),
+            Self::ProxyCommand => t!("resolve.proxy_command"),
+        })
+    }
+}
+
+impl std::error::Error for ResolveError {}
 
 const MAX_DEPTH: usize = 8;
 

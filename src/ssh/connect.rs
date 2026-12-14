@@ -37,21 +37,31 @@ pub struct ConnInfo {
     pub hops: usize,
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum ConnectError {
-    #[error(
-        "Host-Key von {hop} hat sich geändert (known_hosts Zeile {line}). Verbindung blockiert."
-    )]
     HostKeyChanged { hop: String, line: usize },
-    #[error("Host-Key von {0} nicht bestätigt")]
     HostKeyRejected(String),
-    #[error("Anmeldung an {0} fehlgeschlagen")]
     AuthFailed(String),
-    #[error("Abgebrochen")]
     Cancelled,
-    #[error("{hop}: {msg}")]
     Io { hop: String, msg: String },
 }
+
+impl std::fmt::Display for ConnectError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use rust_i18n::t;
+        match self {
+            Self::HostKeyChanged { hop, line } => {
+                f.write_str(&t!("connect.host_key_changed", hop = hop, line = line))
+            }
+            Self::HostKeyRejected(hop) => f.write_str(&t!("connect.host_key_rejected", hop = hop)),
+            Self::AuthFailed(hop) => f.write_str(&t!("connect.auth_failed", hop = hop)),
+            Self::Cancelled => f.write_str(&t!("common.cancelled")),
+            Self::Io { hop, msg } => write!(f, "{hop}: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for ConnectError {}
 
 #[derive(Debug)]
 enum KeyOutcome {
@@ -163,7 +173,9 @@ pub async fn connect_chain(hops: &[HopSpec], ctx: &ConnectCtx) -> Result<Connect
                 let ch = prev
                     .channel_open_direct_tcpip(hop.host.clone(), hop.port as u32, "127.0.0.1", 0)
                     .await
-                    .map_err(|e| io(format!("Tunnel fehlgeschlagen: {e}")))?;
+                    .map_err(|e| {
+                        io(rust_i18n::t!("connect.tunnel_failed", error = e).into_owned())
+                    })?;
                 client::connect_stream(client_config(), ch.into_stream(), handler).await
             }
         };
@@ -197,7 +209,7 @@ pub async fn connect_chain(hops: &[HopSpec], ctx: &ConnectCtx) -> Result<Connect
     }
     Err(ConnectError::Io {
         hop: String::new(),
-        msg: "Keine Hops".into(),
+        msg: rust_i18n::t!("connect.no_hops").into_owned(),
     })
 }
 
