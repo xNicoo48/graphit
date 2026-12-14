@@ -164,7 +164,8 @@ async fn rename_mkdir_and_recursive_delete() {
     assert!(!root.join("sub").exists());
 }
 
-#[cfg(unix)]
+// Non-UTF-8 file names: Linux file systems accept them, macOS (APFS) refuses them.
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn odd_file_names_roundtrip() {
     use std::ffi::OsStr;
@@ -287,8 +288,8 @@ fn helpers() {
     assert_eq!(join_remote("/a", b"x"), b"/a/x");
 }
 
-// Non-UTF-8 file names only exist on Unix file systems.
-#[cfg(unix)]
+// Non-UTF-8 file names: Linux file systems accept them, macOS (APFS) refuses them.
+#[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn recursive_delete_handles_non_utf8_subfolders() {
     use std::ffi::OsStr;

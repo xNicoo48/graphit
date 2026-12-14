@@ -181,7 +181,7 @@ fn whoami() -> String {
         .to_owned()
 }
 
-/// All transitive child processes of `root` (Linux /proc; empty elsewhere).
+/// All transitive child processes of `root` (Linux /proc, elsewhere `ps`).
 #[cfg(unix)]
 fn descendants(root: u32) -> Vec<u32> {
     let mut parents: Vec<(u32, u32)> = Vec::new();
@@ -199,6 +199,20 @@ fn descendants(root: u32) -> Vec<u32> {
             };
             if let Some(ppid) = rest.split_whitespace().nth(1).and_then(|p| p.parse().ok()) {
                 parents.push((pid, ppid));
+            }
+        }
+    }
+    if parents.is_empty() {
+        // No /proc (macOS): ask `ps` for every pid/ppid pair.
+        if let Ok(o) = Command::new("ps")
+            .args(["-A", "-o", "pid=", "-o", "ppid="])
+            .output()
+        {
+            for line in String::from_utf8_lossy(&o.stdout).lines() {
+                let mut it = line.split_whitespace().map(|n| n.parse::<u32>());
+                if let (Some(Ok(pid)), Some(Ok(ppid))) = (it.next(), it.next()) {
+                    parents.push((pid, ppid));
+                }
             }
         }
     }
