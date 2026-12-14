@@ -6,3 +6,4 @@ pub mod ssh;
 pub mod tab;
 pub mod term;
 pub mod theme;
+pub mod update;
