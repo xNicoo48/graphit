@@ -313,22 +313,19 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
                 .collect::<Vec<_>>(),
         )
     });
-    let panel = ui.max_rect();
-    let pointer = ui.input(|i| i.pointer.hover_pos());
-    // Some platforms report no pointer position during a drag; accept then.
-    let over_panel = pointer.is_none_or(|p| panel.contains(p));
+    // A drop anywhere in the window goes to the folder shown here: it is the
+    // only place a file can go. The pointer position is no guide, because
+    // macOS reports none while a file is dragged in from the Finder.
     let mut dir_dropped = false;
-    if over_panel {
-        for local in dropped {
-            if local.is_dir() {
-                dir_dropped = true;
-                continue;
-            }
-            sftp.send(SftpCmd::Upload {
-                local,
-                remote_dir: st.cwd.clone(),
-            });
+    for local in dropped {
+        if local.is_dir() {
+            dir_dropped = true;
+            continue;
         }
+        sftp.send(SftpCmd::Upload {
+            local,
+            remote_dir: st.cwd.clone(),
+        });
     }
     if dir_dropped {
         st.error = Some("Ordner können nicht hochgeladen werden – nur Dateien".into());
