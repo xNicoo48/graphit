@@ -143,6 +143,13 @@ impl GraphitApp {
         }
     }
 
+    /// Switch the UI language now and remember the choice.
+    pub fn set_language(&mut self, lang: crate::i18n::Language) {
+        self.settings.language = lang;
+        crate::i18n::apply(crate::i18n::resolve(lang, &self.paths.system_locale));
+        self.save_settings();
+    }
+
     /// Write settings.toml as it is now.
     pub fn save_settings(&self) {
         if let Err(e) = self
@@ -570,9 +577,9 @@ impl GraphitApp {
         let Some(tab) = self.tabs.get(self.active) else {
             ui.centered_and_justified(|ui| {
                 let key = if cfg!(target_os = "macos") {
-                    "⌘K"
+                    "⌘K".into()
                 } else {
-                    "Ctrl+Shift+K"
+                    t!("app.quick_key")
                 };
                 ui.label(egui::RichText::new(t!("app.empty_hint", key = key)).color(GRAPHIT.mute));
             });

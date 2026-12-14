@@ -2,6 +2,7 @@ _version: 1
 app:
   disconnected_bar: "Disconnected – reconnect with R   ·   %{reason}"
   empty_hint: "Double-click a session or press %{key} for a quick connection"
+  quick_key: "Ctrl+Shift+K"
   save_failed: "Sessions could not be saved: %{error}"
 common:
   cancel: "Cancel"
@@ -73,6 +74,7 @@ hostkey:
   unknown_explain: "The authenticity of %{hop} cannot be established. Only trust the host if the fingerprint matches the server's."
   unknown_title: "Unknown host"
 lang:
+  auto: "Automatic (system)"
   name: "English"
 palette:
   auto_update_off: "Turn off automatic update check"
@@ -81,6 +83,7 @@ palette:
   command: "Command"
   connect_to: "Connect to %{address}"
   hint: "Search sessions or type user@host:port"
+  language: "Language: %{name}"
   quick_connect: "Quick connect"
 resolve:
   bad_address: "Invalid address: %{address}"
@@ -106,6 +109,7 @@ status:
   connecting: "● Connecting …"
   disconnected: "● Disconnected"
   hops: "via %{count} hops"
+  language_hint: "Language"
   not_connected: "Not connected"
   update: "Update %{version} available"
   update_hint: "Open the release page in the browser"

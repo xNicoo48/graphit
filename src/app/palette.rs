@@ -7,6 +7,7 @@ use rust_i18n::t;
 use super::sidebar::modal_frame;
 use super::{GraphitApp, filter_sessions};
 use crate::config::Session;
+use crate::i18n::Language;
 use crate::ssh::target::parse_address;
 use crate::theme::{GRAPHIT, ON_ACCENT};
 
@@ -23,10 +24,17 @@ pub enum PaletteItem {
 pub enum Command {
     CheckUpdates,
     ToggleAutoUpdate,
+    Language(Language),
 }
 
 impl Command {
-    const ALL: [Command; 2] = [Command::CheckUpdates, Command::ToggleAutoUpdate];
+    const ALL: [Command; 5] = [
+        Command::CheckUpdates,
+        Command::ToggleAutoUpdate,
+        Command::Language(Language::En),
+        Command::Language(Language::De),
+        Command::Language(Language::Auto),
+    ];
 
     /// The title shown in the palette (the toggle names what it will do).
     pub fn title(self, auto_on: bool) -> String {
@@ -34,16 +42,34 @@ impl Command {
             Command::CheckUpdates => t!("palette.check_updates"),
             Command::ToggleAutoUpdate if auto_on => t!("palette.auto_update_off"),
             Command::ToggleAutoUpdate => t!("palette.auto_update_on"),
+            Command::Language(l) => t!("palette.language", name = language_name(l)),
         }
         .into_owned()
     }
 
     fn matches(self, q: &str) -> bool {
         let q = q.to_lowercase();
+        // Language commands also answer to both words for "language", so
+        // someone who cannot read the current language still finds them.
+        let extra: &[&str] = match self {
+            Command::Language(_) => &["language", "sprache"],
+            _ => &[],
+        };
         q.len() >= 2
             && [self.title(true), self.title(false)]
                 .iter()
-                .any(|t| t.to_lowercase().contains(&q))
+                .map(|t| t.to_lowercase())
+                .chain(extra.iter().map(|s| s.to_string()))
+                .any(|t| t.contains(&q))
+    }
+}
+
+/// A language's own name (never translated), or "Automatic" in the current language.
+pub fn language_name(l: Language) -> String {
+    match l {
+        Language::En => "English".into(),
+        Language::De => "Deutsch".into(),
+        Language::Auto => t!("lang.auto").into_owned(),
     }
 }
 
@@ -193,6 +219,7 @@ pub fn show(app: &mut GraphitApp, ctx: &egui::Context) {
                 }
             }
             PaletteItem::Command(Command::CheckUpdates) => app.check_for_updates(true),
+            PaletteItem::Command(Command::Language(l)) => app.set_language(l),
             PaletteItem::Command(Command::ToggleAutoUpdate) => {
                 app.settings.check_updates = !app.settings.check_updates;
                 app.save_settings();

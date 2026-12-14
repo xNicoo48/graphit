@@ -16,6 +16,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
             ui.label(small(t!("status.not_connected").into_owned()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(12.0);
+                language_menu(app, ui);
                 update_link(app, ui);
             });
             return;
@@ -42,6 +43,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
         let size = tab.term.lock().map(|t| t.size()).ok();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(12.0);
+            language_menu(app, ui);
             if let Some(s) = size {
                 ui.label(small(format!("UTF-8 · {}×{}", s.cols, s.rows)));
             }
@@ -50,7 +52,28 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
     });
 }
 
-/// "Update x.y.z verfügbar": opens the release page in the browser.
+/// `EN` / `DE`: a menu to pick the language (automatic, English, Deutsch).
+fn language_menu(app: &mut GraphitApp, ui: &mut egui::Ui) {
+    use crate::i18n::Language;
+    let code = crate::i18n::current().to_uppercase();
+    let mut pick = None;
+    ui.menu_button(RichText::new(code).size(11.5).color(GRAPHIT.mute), |ui| {
+        for l in [Language::Auto, Language::En, Language::De] {
+            let name = super::palette::language_name(l);
+            if ui.radio(app.settings.language == l, name).clicked() {
+                pick = Some(l);
+                ui.close();
+            }
+        }
+    })
+    .response
+    .on_hover_text(t!("status.language_hint"));
+    if let Some(l) = pick {
+        app.set_language(l);
+    }
+}
+
+/// "Update x.y.z available": opens the release page in the browser.
 fn update_link(app: &GraphitApp, ui: &mut egui::Ui) {
     let Some(rel) = &app.update_available else {
         return;

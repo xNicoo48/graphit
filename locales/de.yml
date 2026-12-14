@@ -2,6 +2,7 @@ _version: 1
 app:
   disconnected_bar: "Getrennt – Neu verbinden (R)   ·   %{reason}"
   empty_hint: "Doppelklick auf eine Session oder %{key} für eine Schnellverbindung"
+  quick_key: "Strg+Shift+K"
   save_failed: "Sessions konnten nicht gespeichert werden: %{error}"
 common:
   cancel: "Abbrechen"
@@ -73,6 +74,7 @@ hostkey:
   unknown_explain: "Die Echtheit von %{hop} kann nicht bestätigt werden. Vertraue dem Host nur, wenn der Fingerabdruck mit dem des Servers übereinstimmt."
   unknown_title: "Unbekannter Host"
 lang:
+  auto: "Automatisch (System)"
   name: "Deutsch"
 palette:
   auto_update_off: "Automatische Update-Prüfung ausschalten"
@@ -81,6 +83,7 @@ palette:
   command: "Befehl"
   connect_to: "Verbinden mit %{address}"
   hint: "Session suchen oder user@host:port eingeben"
+  language: "Sprache: %{name}"
   quick_connect: "Schnellverbindung"
 resolve:
   bad_address: "Ungültige Adresse: %{address}"
@@ -106,6 +109,7 @@ status:
   connecting: "● Verbinde …"
   disconnected: "● Getrennt"
   hops: "über %{count} Sprünge"
+  language_hint: "Sprache"
   not_connected: "Nicht verbunden"
   update: "Update %{version} verfügbar"
   update_hint: "Release-Seite im Browser öffnen"

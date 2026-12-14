@@ -29,7 +29,7 @@ sed "s/@VERSION@/$VERSION/g" packaging/Info.plist > "$APP/Contents/Info.plist"
 
 # Ad-hoc signature: no Apple account needed, keeps Apple Silicon happy.
 codesign --force --deep --sign - "$APP"
-echo "Fertig: $APP"
+echo "Done: $APP"
 
 if [ "${DMG:-0}" = 1 ]; then
     STAGE=target/dmg
@@ -49,5 +49,5 @@ if [ "${DMG:-0}" = 1 ]; then
         fi
         sleep $((attempt * 5))
     done
-    echo "Fertig: dist/Graphit-$VERSION-macos.dmg"
+    echo "Done: dist/Graphit-$VERSION-macos.dmg"
 fi
