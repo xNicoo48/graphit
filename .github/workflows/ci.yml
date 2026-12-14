@@ -1,14 +1,22 @@
 name: CI
 on:
   push:
+    # Branches only: a release tag is built by release.yml, not tested twice.
+    branches: ['**']
   pull_request:
+
+# A newer push to the same branch or PR cancels the run still going.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Every push: Linux only. Pull requests and main: also macOS and Windows.
+        os: ${{ fromJSON((github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -16,12 +24,12 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      - name: Linux-Abhängigkeiten
+      - name: Linux dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y openssh-server openssh-client libxkbcommon-dev libgtk-3-dev
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-      - name: Keine C-SSH/OpenSSL-Abhängigkeiten
+      - name: No C SSH/OpenSSL/aws-lc dependencies
         if: runner.os == 'Linux'
         run: "! cargo tree | grep -E 'openssl|libssh|aws-lc'"

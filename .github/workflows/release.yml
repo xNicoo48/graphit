@@ -8,6 +8,11 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# Never two release builds for the same tag at once.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -26,30 +31,30 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Tag passt zur Version in Cargo.toml
+      - name: Tag matches the version in Cargo.toml
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME passt nicht zu Cargo.toml ($version)"
+            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml ($version)"
             exit 1
           fi
 
-      - name: macOS – App und DMG (Apple Silicon + Intel)
+      - name: macOS – app and DMG (Apple Silicon + Intel)
         if: runner.os == 'macOS'
         run: UNIVERSAL=1 DMG=1 scripts/bundle-macos.sh
 
-      - name: Linux – Abhängigkeiten
+      - name: Linux – dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libgtk-3-dev
-      - name: Linux – tar.gz und .deb
+      - name: Linux – tar.gz and .deb
         if: runner.os == 'Linux'
         run: |
           cargo install cargo-deb --locked
           scripts/package-linux.sh
 
-      - name: Windows – exe als ZIP
+      - name: Windows – exe as ZIP
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -74,7 +79,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: GitHub-Release anlegen
+      - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -19,6 +19,8 @@ pub struct Settings {
     pub check_updates: bool,
     /// Last successful update check (Unix seconds, 0 = never).
     pub last_update_check: u64,
+    /// UI language: `auto` (system), `en` or `de`.
+    pub language: crate::i18n::Language,
 }
 
 impl Default for Settings {
@@ -33,6 +35,7 @@ impl Default for Settings {
             collapsed_groups: Vec::new(),
             check_updates: true,
             last_update_check: 0,
+            language: crate::i18n::Language::Auto,
         }
     }
 }
@@ -61,6 +64,18 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_settings_without_language_load_as_auto() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.toml");
+        std::fs::write(&p, "sidebar_width = 300.0\n").unwrap();
+        let s = Settings::load(&p);
+        assert_eq!(s.sidebar_width, 300.0);
+        assert_eq!(s.language, crate::i18n::Language::Auto);
+        std::fs::write(&p, "language = \"de\"\n").unwrap();
+        assert_eq!(Settings::load(&p).language, crate::i18n::Language::De);
+    }
 
     #[test]
     fn settings_defaults_on_garbage() {

@@ -5,10 +5,12 @@ use egui::{
     Align2, Color32, CornerRadius, FontId, Frame, Pos2, Rect, RichText, Sense, Shape, Stroke, Vec2,
 };
 
+use rust_i18n::t;
+
 use super::GraphitApp;
 use super::sidebar::modal_frame;
 use crate::sftp::{
-    DirEntry, SftpCmd, SftpEvent, SftpHandle, format_size, join_remote, parent_remote,
+    CANCELLED, DirEntry, SftpCmd, SftpEvent, SftpHandle, format_size, join_remote, parent_remote,
 };
 use crate::tab::TabStatus;
 use crate::theme::{self, GRAPHIT};
@@ -104,7 +106,7 @@ impl FilesState {
     /// Drop finished rows after they faded; errors stay until dismissed.
     fn expire(&mut self, now: Instant) {
         self.transfers.retain(|t| match &t.finished {
-            Some((at, r)) if r.is_ok() || r.as_ref().is_err_and(|e| e == "Abgebrochen") => {
+            Some((at, r)) if r.is_ok() || r.as_ref().is_err_and(|e| e == CANCELLED) => {
                 now.duration_since(*at) < FADE_AFTER
             }
             _ => true,
@@ -229,7 +231,7 @@ enum RowAction {
 /// The panel for the active tab.
 pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
     let Some(tab) = app.tabs.get(app.active) else {
-        mute_center(ui, "Keine Verbindung");
+        mute_center(ui, &t!("sftp.no_connection"));
         return;
     };
     let sftp = tab.sftp.clone();
@@ -241,16 +243,16 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
     // Header.
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new("Dateien")
+            RichText::new(t!("files.title"))
                 .family(egui::FontFamily::Name(theme::UI_FONT_BOLD.into()))
                 .color(GRAPHIT.ink),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let hidden_label = "Versteckte Dateien";
+            let hidden_label = t!("files.hidden");
             if icon_button(
                 ui,
                 Icon::Eye { open: *show_hidden },
-                hidden_label,
+                &hidden_label,
                 *show_hidden,
             )
             .clicked()
@@ -260,14 +262,14 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
             if !connected || !st.ready {
                 return;
             }
-            if icon_button(ui, Icon::NewFolder, "Neuer Ordner", false).clicked() {
+            if icon_button(ui, Icon::NewFolder, &t!("files.new_folder"), false).clicked() {
                 st.new_folder = Some(String::new());
             }
-            if icon_button(ui, Icon::Refresh, "Aktualisieren", false).clicked() {
+            if icon_button(ui, Icon::Refresh, &t!("files.refresh"), false).clicked() {
                 let d = st.cwd.clone();
                 st.go(&sftp, d);
             }
-            if icon_button(ui, Icon::Up, "Übergeordneter Ordner", false).clicked() {
+            if icon_button(ui, Icon::Up, &t!("files.parent"), false).clicked() {
                 let d = parent_remote(&st.cwd);
                 st.go(&sftp, d);
             }
@@ -279,7 +281,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
         if !connected {
             st.ready = false;
         }
-        mute_center(ui, "Keine Verbindung");
+        mute_center(ui, &t!("sftp.no_connection"));
         return;
     }
 
@@ -289,7 +291,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
             .font(FontId::monospace(12.0))
             .desired_width(f32::INFINITY),
     );
-    path.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Pfad"));
+    path.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t!("files.path")));
     if path.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
         let d = st.path_edit.trim().to_owned();
         if !d.is_empty() {
@@ -328,7 +330,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
         });
     }
     if dir_dropped {
-        st.error = Some("Ordner können nicht hochgeladen werden – nur Dateien".into());
+        st.error = Some(t!("files.no_folders").into_owned());
     }
 
     let transfers_h = st.transfers.len() as f32 * 40.0;
@@ -341,7 +343,7 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
             if let Some(name) = st.new_folder.as_mut() {
                 let r = ui.add(
                     egui::TextEdit::singleline(name)
-                        .hint_text("Neuer Ordner")
+                        .hint_text(t!("files.new_folder"))
                         .desired_width(f32::INFINITY),
                 );
                 if !r.has_focus() && !r.lost_focus() {
@@ -395,9 +397,9 @@ pub fn show(app: &mut GraphitApp, ui: &mut egui::Ui) {
             }
             if empty_view {
                 let text = if st.entries.is_empty() {
-                    "Leerer Ordner"
+                    t!("files.empty")
                 } else {
-                    "Nur versteckte Dateien"
+                    t!("files.only_hidden")
                 };
                 ui.add_space(8.0);
                 ui.label(RichText::new(text).color(GRAPHIT.mute).size(12.0));
@@ -435,7 +437,7 @@ fn entry_row(ui: &mut egui::Ui, e: &DirEntry, zebra: bool) -> Option<RowAction> 
         ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, e.name.as_str()));
     let resp = match e.mtime {
-        Some(t) => resp.on_hover_text(format!("Geändert: {}", format_mtime(t))),
+        Some(t) => resp.on_hover_text(t!("files.modified", time = format_mtime(t))),
         None => resp,
     };
     let p = ui.painter();
@@ -482,20 +484,20 @@ fn entry_row(ui: &mut egui::Ui, e: &DirEntry, zebra: bool) -> Option<RowAction> 
         a = Some(RowAction::Open);
     }
     resp.context_menu(|ui| {
-        if e.is_dir && ui.button("Öffnen").clicked() {
+        if e.is_dir && ui.button(t!("files.open")).clicked() {
             a = Some(RowAction::Open);
         }
-        if !e.is_dir && ui.button("Herunterladen").clicked() {
+        if !e.is_dir && ui.button(t!("files.download")).clicked() {
             a = Some(RowAction::Download);
         }
-        if ui.button("Umbenennen").clicked() {
+        if ui.button(t!("files.rename")).clicked() {
             a = Some(RowAction::Rename);
         }
-        if ui.button("Löschen").clicked() {
+        if ui.button(t!("common.delete")).clicked() {
             a = Some(RowAction::Delete);
         }
         ui.separator();
-        if ui.button("Neuer Ordner").clicked() {
+        if ui.button(t!("files.new_folder")).clicked() {
             a = Some(RowAction::NewFolder);
         }
     });
@@ -552,7 +554,7 @@ fn drop_hint(ui: &mut egui::Ui, hovering: bool) {
     } else {
         GRAPHIT.mute
     };
-    for (dy, line) in [(-7.5, "Dateien hierher ziehen"), (7.5, "zum Hochladen")] {
+    for (dy, line) in [(-7.5, t!("files.drop1")), (7.5, t!("files.drop2"))] {
         p.text(
             rect.center() + Vec2::new(0.0, dy),
             Align2::CENTER_CENTER,
@@ -593,9 +595,9 @@ fn transfers(ui: &mut egui::Ui, st: &mut FilesState, sftp: &SftpHandle) {
                         let close = ui
                             .add(egui::Button::new(RichText::new("×").size(13.0)).frame(false))
                             .on_hover_text(if t.finished.is_none() {
-                                "Abbrechen"
+                                t!("common.cancel")
                             } else {
-                                "Entfernen"
+                                t!("files.remove")
                             });
                         if close.clicked() {
                             if t.finished.is_none() {
@@ -611,6 +613,11 @@ fn transfers(ui: &mut egui::Ui, st: &mut FilesState, sftp: &SftpHandle) {
                         };
                         match &t.finished {
                             Some((_, Err(e))) => {
+                                let e = if e == CANCELLED {
+                                    t!("common.cancelled").into_owned()
+                                } else {
+                                    e.clone()
+                                };
                                 ui.label(RichText::new(e).size(11.0).color(theme::DANGER));
                             }
                             _ => {
@@ -659,16 +666,16 @@ fn confirm_delete(ctx: &egui::Context, st: &mut FilesState, sftp: &SftpHandle) {
         .frame(modal_frame())
         .show(ctx, |ui| {
             let text = if e.is_dir {
-                format!("„{}“ inklusive Inhalt wirklich löschen?", e.name)
+                t!("files.delete_dir", name = e.name)
             } else {
-                format!("„{}“ wirklich löschen?", e.name)
+                t!("files.delete_file", name = e.name)
             };
             ui.label(RichText::new(text).size(15.0).color(GRAPHIT.ink));
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if ui
                     .add(
-                        egui::Button::new(RichText::new("Löschen").color(Color32::WHITE))
+                        egui::Button::new(RichText::new(t!("common.delete")).color(Color32::WHITE))
                             .fill(theme::DANGER),
                     )
                     .clicked()
@@ -680,7 +687,7 @@ fn confirm_delete(ctx: &egui::Context, st: &mut FilesState, sftp: &SftpHandle) {
                     sftp.send(SftpCmd::List(st.cwd.clone()));
                     close = true;
                 }
-                if ui.button("Abbrechen").clicked()
+                if ui.button(t!("common.cancel")).clicked()
                     || ui.input(|i| i.key_pressed(egui::Key::Escape))
                 {
                     close = true;

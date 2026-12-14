@@ -1,11 +1,13 @@
-//! Quick-connect palette (⌘K / Strg+Shift+K).
+//! Quick-connect palette (⌘K / Ctrl+Shift+K).
 use uuid::Uuid;
 
 use egui::FontId;
+use rust_i18n::t;
 
 use super::sidebar::modal_frame;
 use super::{GraphitApp, filter_sessions};
 use crate::config::Session;
+use crate::i18n::Language;
 use crate::ssh::target::parse_address;
 use crate::theme::{GRAPHIT, ON_ACCENT};
 
@@ -22,26 +24,52 @@ pub enum PaletteItem {
 pub enum Command {
     CheckUpdates,
     ToggleAutoUpdate,
+    Language(Language),
 }
 
 impl Command {
-    const ALL: [Command; 2] = [Command::CheckUpdates, Command::ToggleAutoUpdate];
+    const ALL: [Command; 5] = [
+        Command::CheckUpdates,
+        Command::ToggleAutoUpdate,
+        Command::Language(Language::En),
+        Command::Language(Language::De),
+        Command::Language(Language::Auto),
+    ];
 
     /// The title shown in the palette (the toggle names what it will do).
-    pub fn title(self, auto_on: bool) -> &'static str {
+    pub fn title(self, auto_on: bool) -> String {
         match self {
-            Command::CheckUpdates => "Nach Updates suchen",
-            Command::ToggleAutoUpdate if auto_on => "Automatische Update-Prüfung ausschalten",
-            Command::ToggleAutoUpdate => "Automatische Update-Prüfung einschalten",
+            Command::CheckUpdates => t!("palette.check_updates"),
+            Command::ToggleAutoUpdate if auto_on => t!("palette.auto_update_off"),
+            Command::ToggleAutoUpdate => t!("palette.auto_update_on"),
+            Command::Language(l) => t!("palette.language", name = language_name(l)),
         }
+        .into_owned()
     }
 
     fn matches(self, q: &str) -> bool {
         let q = q.to_lowercase();
+        // Language commands also answer to both words for "language", so
+        // someone who cannot read the current language still finds them.
+        let extra: &[&str] = match self {
+            Command::Language(_) => &["language", "sprache"],
+            _ => &[],
+        };
         q.len() >= 2
             && [self.title(true), self.title(false)]
                 .iter()
-                .any(|t| t.to_lowercase().contains(&q))
+                .map(|t| t.to_lowercase())
+                .chain(extra.iter().map(|s| s.to_string()))
+                .any(|t| t.contains(&q))
+    }
+}
+
+/// A language's own name (never translated), or "Automatic" in the current language.
+pub fn language_name(l: Language) -> String {
+    match l {
+        Language::En => "English".into(),
+        Language::De => "Deutsch".into(),
+        Language::Auto => t!("lang.auto").into_owned(),
     }
 }
 
@@ -91,12 +119,12 @@ pub fn show(app: &mut GraphitApp, ctx: &egui::Context) {
             ui.set_width(460.0);
             let r = ui.add(
                 egui::TextEdit::singleline(&mut app.palette.query)
-                    .hint_text("Session suchen oder user@host:port eingeben")
+                    .hint_text(t!("palette.hint"))
                     .desired_width(f32::INFINITY)
                     .font(FontId::proportional(15.0)),
             );
             r.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Schnellverbindung")
+                egui::WidgetInfo::labeled(egui::Role::TextInput, true, t!("palette.quick_connect"))
             });
             if !r.has_focus() {
                 r.request_focus();
@@ -123,12 +151,13 @@ pub fn show(app: &mut GraphitApp, ctx: &egui::Context) {
                         Some(s) => (s.name.clone(), format!("{}@{}", s.user, s.host)),
                         None => continue,
                     },
-                    PaletteItem::Connect(a) => {
-                        (format!("Verbinden mit {a}"), "Schnellverbindung".into())
-                    }
+                    PaletteItem::Connect(a) => (
+                        t!("palette.connect_to", address = a).into_owned(),
+                        t!("palette.quick_connect").into_owned(),
+                    ),
                     PaletteItem::Command(c) => (
-                        c.title(app.settings.check_updates).to_owned(),
-                        "Befehl".into(),
+                        c.title(app.settings.check_updates),
+                        t!("palette.command").into_owned(),
                     ),
                 };
                 let (rect, resp) = ui.allocate_exact_size(
@@ -170,7 +199,7 @@ pub fn show(app: &mut GraphitApp, ctx: &egui::Context) {
                 }
             }
             if items.is_empty() {
-                ui.label(egui::RichText::new("Keine Treffer").color(GRAPHIT.mute));
+                ui.label(egui::RichText::new(t!("common.no_matches")).color(GRAPHIT.mute));
             }
         });
     if modal.should_close() {
@@ -190,6 +219,7 @@ pub fn show(app: &mut GraphitApp, ctx: &egui::Context) {
                 }
             }
             PaletteItem::Command(Command::CheckUpdates) => app.check_for_updates(true),
+            PaletteItem::Command(Command::Language(l)) => app.set_language(l),
             PaletteItem::Command(Command::ToggleAutoUpdate) => {
                 app.settings.check_updates = !app.settings.check_updates;
                 app.save_settings();
@@ -245,7 +275,7 @@ mod tests {
         assert_eq!(palette_items("update", &[]), with_connect);
         assert_eq!(palette_items("Upd", &[])[..2], want[..]);
         assert_eq!(
-            palette_items("suchen", &[])[0],
+            palette_items("check for", &[])[0],
             PaletteItem::Command(Command::CheckUpdates)
         );
         assert!(

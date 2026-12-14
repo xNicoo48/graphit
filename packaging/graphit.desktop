@@ -1,8 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Graphit
-GenericName=SSH-Client
-Comment=SSH-Client mit Tabs und SFTP-Dateibrowser
+GenericName=SSH client
+GenericName[de]=SSH-Client
+Comment=SSH client with tabs and an SFTP file browser
+Comment[de]=SSH-Client mit Tabs und SFTP-Dateibrowser
 Exec=graphit
 Icon=graphit
 Terminal=false

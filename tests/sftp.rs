@@ -259,7 +259,7 @@ async fn transfer_fails_cleanly_on_drop() {
 
 #[test]
 fn helpers() {
-    use graphit::sftp::{format_size, parent_remote, sort_entries};
+    use graphit::sftp::{format_size_in, parent_remote, sort_entries};
     let e = |n: &str, d: bool| DirEntry {
         name: n.into(),
         raw: n.as_bytes().to_vec(),
@@ -277,10 +277,12 @@ fn helpers() {
     sort_entries(&mut v);
     let names: Vec<&str> = v.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["Dir", "a2", "a10", "b", "B2"]);
-    assert_eq!(format_size(812), "812 B");
-    assert_eq!(format_size(1229), "1,2 KB");
-    assert_eq!(format_size(50_331_648), "48 MB");
-    assert_eq!(format_size(3_328_599_655), "3,1 GB");
+    assert_eq!(format_size_in(812, "de"), "812 B");
+    assert_eq!(format_size_in(1229, "de"), "1,2 KB");
+    assert_eq!(format_size_in(1229, "en"), "1.2 KB");
+    assert_eq!(format_size_in(50_331_648, "en"), "48 MB");
+    assert_eq!(format_size_in(3_328_599_655, "de"), "3,1 GB");
+    assert_eq!(format_size_in(3_328_599_655, "en"), "3.1 GB");
     assert_eq!(parent_remote("/a/b/"), "/a");
     assert_eq!(parent_remote("/a"), "/");
     assert_eq!(parent_remote("/"), "/");

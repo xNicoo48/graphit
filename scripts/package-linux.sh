@@ -17,7 +17,7 @@ cp assets/icon/graphit-512.png "$STAGE/graphit.png"
 cp packaging/install-linux.sh "$STAGE/install.sh"
 cp LICENSE-MIT LICENSE-APACHE "$STAGE/"
 tar -C target -czf "dist/$NAME.tar.gz" "$NAME"
-echo "Fertig: dist/$NAME.tar.gz"
+echo "Done: dist/$NAME.tar.gz"
 
 if command -v cargo-deb >/dev/null 2>&1; then
     cargo deb --no-build --output dist/

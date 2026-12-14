@@ -1,9 +1,9 @@
 [package]
 name = "graphit"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "Moderner SSH-Client mit Tabs und SFTP-Dateibrowser"
+description = "A modern SSH client with tabs and an SFTP file browser"
 repository = "https://github.com/xNicoo48/graphit"
 rust-version = "1.85"
 
@@ -46,6 +46,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rust-i18n = "4.2.4"
+sys-locale = "0.3.2"
 
 [dev-dependencies]
 tempfile = "3"
@@ -59,7 +61,7 @@ name = "graphit"
 maintainer = "xNicoo48 <xNicoo48@users.noreply.github.com>"
 section = "net"
 depends = "$auto"
-extended-description = "SSH-Client mit Tabs, gespeicherten Sessions, Sprung-Hosts und SFTP-Dateibrowser."
+extended-description = "SSH client with tabs, saved sessions, jump hosts and an SFTP file browser."
 assets = [
     ["target/release/graphit", "usr/bin/", "755"],
     ["packaging/graphit.desktop", "usr/share/applications/", "644"],

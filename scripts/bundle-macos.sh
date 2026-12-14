@@ -29,15 +29,25 @@ sed "s/@VERSION@/$VERSION/g" packaging/Info.plist > "$APP/Contents/Info.plist"
 
 # Ad-hoc signature: no Apple account needed, keeps Apple Silicon happy.
 codesign --force --deep --sign - "$APP"
-echo "Fertig: $APP"
+echo "Done: $APP"
 
 if [ "${DMG:-0}" = 1 ]; then
     STAGE=target/dmg
     rm -rf "$STAGE"
     mkdir -p "$STAGE" dist
     cp -R "$APP" "$STAGE/"
-    ln -s /Applications "$STAGE/Programme"
-    hdiutil create -volname Graphit -srcfolder "$STAGE" -ov -format UDZO \
-        "dist/Graphit-$VERSION-macos.dmg"
-    echo "Fertig: dist/Graphit-$VERSION-macos.dmg"
+    ln -s /Applications "$STAGE/Applications"
+    # hdiutil sometimes fails with "Resource busy" on CI machines: try again.
+    for attempt in 1 2 3 4 5; do
+        if hdiutil create -volname Graphit -srcfolder "$STAGE" -ov -format UDZO \
+            "dist/Graphit-$VERSION-macos.dmg"; then
+            break
+        fi
+        if [ "$attempt" = 5 ]; then
+            echo "hdiutil failed 5 times" >&2
+            exit 1
+        fi
+        sleep $((attempt * 5))
+    done
+    echo "Done: dist/Graphit-$VERSION-macos.dmg"
 fi

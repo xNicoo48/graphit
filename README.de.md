@@ -9,6 +9,11 @@ SFTP-Dateibrowser – komplett in Rust, für Linux und macOS (Windows läuft mit
 
 ![Graphit mit zwei Tabs, Session-Liste und Dateibrowser](docs/screenshot.png)
 
+Graphit spricht Englisch und Deutsch: Es richtet sich nach der Systemsprache,
+umschalten lässt sich jederzeit über den Knopf `EN`/`DE` in der Statuszeile
+oder in der Befehlspalette („Sprache“ tippen). Weitere Sprachen brauchen nur
+eine Übersetzungsdatei in [`locales/`](locales/) – Beiträge willkommen.
+
 ## Download
 
 Die aktuelle Version gibt es auf der

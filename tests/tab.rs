@@ -156,9 +156,7 @@ fn exit_marks_disconnected() {
     wait_for(&mut tab, 5, "disconnect", |t| {
         matches!(t.status, TabStatus::Disconnected(_))
     });
-    wait_for(&mut tab, 2, "marker", |t| {
-        screen_has(t, "[Verbindung getrennt]")
-    });
+    wait_for(&mut tab, 2, "marker", |t| screen_has(t, "[Disconnected]"));
 }
 
 #[test]
