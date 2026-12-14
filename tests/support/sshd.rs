@@ -143,8 +143,8 @@ impl TestSshd {
         if let Some(mut c) = self.child.take() {
             // Per-connection sshd processes may leave the process group (setsid),
             // so kill every descendant explicitly.
+            #[cfg(unix)]
             for pid in descendants(c.id()) {
-                #[cfg(unix)]
                 unsafe {
                     libc::kill(pid as i32, libc::SIGKILL);
                 }
@@ -182,6 +182,7 @@ fn whoami() -> String {
 }
 
 /// All transitive child processes of `root` (Linux /proc; empty elsewhere).
+#[cfg(unix)]
 fn descendants(root: u32) -> Vec<u32> {
     let mut parents: Vec<(u32, u32)> = Vec::new();
     if let Ok(dir) = std::fs::read_dir("/proc") {

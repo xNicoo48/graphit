@@ -380,6 +380,7 @@ fn ssh_config_group_listed_read_only() {
     assert!(h.query_by_label("Löschen").is_none());
 }
 
+#[cfg(not(target_os = "macos"))]
 /// Presses `key` inside a single frame and reports whether that frame asked the
 /// platform for the clipboard. (kittest's own key helpers spread the events over
 /// several passes and only the last pass's output is visible.)

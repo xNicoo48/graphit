@@ -287,6 +287,8 @@ fn helpers() {
     assert_eq!(join_remote("/a", b"x"), b"/a/x");
 }
 
+// Non-UTF-8 file names only exist on Unix file systems.
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn recursive_delete_handles_non_utf8_subfolders() {
     use std::ffi::OsStr;
