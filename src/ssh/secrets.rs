@@ -91,6 +91,8 @@ mod tests {
     fn account_names() {
         let h = HopSpec::new("u".into(), "h".into(), 2200, None);
         assert_eq!(password_account(&h), "pw:u@h:2200");
-        assert_eq!(passphrase_account(Path::new("/k/id")), "key:/k/id");
+        // An already absolute path is kept as it is.
+        let key = if cfg!(windows) { r"C:\k\id" } else { "/k/id" };
+        assert_eq!(passphrase_account(Path::new(key)), format!("key:{key}"));
     }
 }
