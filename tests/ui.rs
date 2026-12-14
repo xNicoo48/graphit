@@ -266,6 +266,26 @@ fn files_panel_browses_hides_dotfiles_and_uploads_drops() {
         h.query_by_label("up.bin").is_some()
     });
     assert_eq!(std::fs::read(remote.join("up.bin")).unwrap().len(), 100_000);
+
+    // macOS reports no pointer position while a file is dragged in from the
+    // Finder, so egui still has the last position – here over the terminal.
+    // The drop must upload anyway.
+    h.input_mut()
+        .events
+        .push(egui::Event::PointerMoved(egui::pos2(300.0, 300.0)));
+    h.run_steps(1);
+    let local2 = d.path().join("stale.bin");
+    std::fs::write(&local2, b"stale pointer").unwrap();
+    h.input_mut()
+        .dropped_files
+        .push(Arc::new(Dropped(local2.clone())));
+    wait(&mut h, "upload with stale pointer listed", |h| {
+        h.query_by_label("stale.bin").is_some()
+    });
+    assert_eq!(
+        std::fs::read(remote.join("stale.bin")).unwrap(),
+        b"stale pointer"
+    );
 }
 
 #[test]
